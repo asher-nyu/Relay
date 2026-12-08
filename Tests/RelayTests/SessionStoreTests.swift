@@ -179,9 +179,9 @@ struct SessionStoreTests {
                 "Pause, autosave and reload must not insert an unknown zero clock before confirmed words.")
         let untimed = try #require(saved.segments.first { $0.id == pending.id })
         #expect(untimed.isFinal && !untimed.timingIsConfirmed)
-        #expect(untimed.metadataLabel == "Microphone")
-        #expect(saved.plainText.contains("Microphone\nWords without a confirmed clock."))
-        #expect(!saved.plainText.contains("Microphone · 00:00"))
+        #expect(untimed.metadataLabel == "Me")
+        #expect(saved.plainText.contains("Me\nWords without a confirmed clock."))
+        #expect(!saved.plainText.contains("Me · 00:00"))
         #expect(saved.segments.first { $0.id == confirmed.id }?.timingIsConfirmed == true)
         var resumed = SessionTranscript(segments: saved.segments)
         let upgraded = resumed.apply(TranscriptUpdate(segmentID: pending.id, source: pending.source,
@@ -191,7 +191,7 @@ struct SessionStoreTests {
         try store.save(item, at: url)
         let positioned = try store.read(at: url)
         #expect(positioned.segments.map(\.id) == [confirmed.id, pending.id, later.id])
-        #expect(positioned.segments[1].metadataLabel == "Microphone · 02:45")
+        #expect(positioned.segments[1].metadataLabel == "Me · 02:45")
     }
 
     @Test("Version-one files missing segment timing certainty decode without changing their words")
@@ -204,12 +204,16 @@ struct SessionStoreTests {
         var envelope = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         var contents = try #require(envelope["session"] as? [String: Any])
         var segments = try #require(contents["segments"] as? [[String: Any]])
+        let enabledSources = try #require(contents["sources"] as? [String])
+        #expect(Set(enabledSources) == ["microphone", "systemAudio"])
+        #expect(segments.compactMap { $0["source"] as? String } == ["microphone", "systemAudio"])
         for index in segments.indices { segments[index].removeValue(forKey: "timingIsConfirmed") }
         contents["segments"] = segments
         envelope["session"] = contents
         try JSONSerialization.data(withJSONObject: envelope).write(to: url)
         let recovered = try store.read(at: url)
         #expect(recovered.segments == item.segments)
+        #expect(recovered.segments.map(\.metadataLabel) == ["Me · 00:02", "Them · Live"])
         #expect(recovered.segments.map(\.timingIsConfirmed) == [true, false])
         try store.save(recovered, at: url)
         #expect(try store.read(at: url).segments.map(\.timingIsConfirmed) == [true, false])
@@ -238,7 +242,7 @@ struct SessionStoreTests {
         let edited = try store.read(at: url)
         #expect(edited.segments[0].text == stale.segments[0].text)
         #expect(!edited.segments[0].timingIsConfirmed)
-        #expect(edited.segments[0].metadataLabel == "Microphone")
+        #expect(edited.segments[0].metadataLabel == "Me")
     }
 
     @Test("Audio source choices persist per file without removing older source-labelled phrases")
@@ -251,10 +255,15 @@ struct SessionStoreTests {
         let first = try store.read(at: url)
         #expect(first.sources == [.systemAudio])
         #expect(first.segments == item.segments)
+        #expect(first.plainText == "00:02\nLet's schedule the design review.")
+        item.segments.append(TranscriptSegment(source: .systemAudio, text: "Friday works.", timestamp: 5))
         item.sources = [.microphone]
         try store.save(item, at: url)
-        #expect(try store.read(at: url).sources == [.microphone])
-        #expect(try store.read(at: url).segments == item.segments)
+        let reopened = try store.read(at: url)
+        #expect(reopened.sources == [.microphone])
+        #expect(reopened.segments == item.segments)
+        #expect(reopened.plainText == "Me · 00:02\nLet's schedule the design review.\n\nThem · 00:05\nFriday works.")
+        #expect(reopened.markdown.hasSuffix("**Me · 00:02**\n\nLet's schedule the design review.\n\n**Them · 00:05**\n\nFriday works.\n"))
     }
 
     @Test("Conversation languages round-trip independently of their source choices and transcript")
@@ -336,6 +345,8 @@ struct SessionStoreTests {
         let recovered = try store.read(at: url)
         #expect(recovered.sources == Set(TranscriptSource.allCases))
         #expect(recovered.segments == item.segments)
+        #expect(recovered.plainText == "Me · 00:02\nLet's schedule the design review.")
+        #expect(recovered.markdown.contains("**Me · 00:02**\n\nLet's schedule the design review."))
         try store.save(recovered, at: url)
         #expect(try store.read(at: url).sources == Set(TranscriptSource.allCases))
     }

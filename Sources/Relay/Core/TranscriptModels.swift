@@ -22,10 +22,17 @@ enum TranscriptSource: String, Codable, CaseIterable, Hashable, Sendable {
     case systemAudio
     case microphone
 
-    var displayName: String {
+    var selectionLabel: String {
         switch self {
-        case .systemAudio: "System audio"
-        case .microphone: "Microphone"
+        case .systemAudio: "Them (system audio)"
+        case .microphone: "Me (microphone)"
+        }
+    }
+
+    var transcriptLabel: String {
+        switch self {
+        case .systemAudio: "Them"
+        case .microphone: "Me"
         }
     }
 
@@ -110,7 +117,7 @@ struct TranscriptSegment: Identifiable, Codable, Equatable, Sendable {
 
     var metadataLabel: String {
         let time = timeLabel
-        return time.isEmpty ? source.displayName : "\(source.displayName) · \(time)"
+        return time.isEmpty ? source.transcriptLabel : "\(source.transcriptLabel) · \(time)"
     }
 }
 
@@ -142,7 +149,7 @@ struct SessionTranscript: Equatable, Sendable {
         guard update.timestamp.isFinite, update.timestamp >= 0,
               !retractedIDs.contains(update.segmentID) else { return false }
         let text = update.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let containsSpeech = text.contains { $0.isLetter || $0.isNumber }
+        let containsSpeech = TranscriptFormatting.containsSpeech(text)
 
         if let index = segments.firstIndex(where: { $0.id == update.segmentID }) {
             guard segments[index].source == update.source else { return false }
@@ -200,7 +207,7 @@ struct SessionTranscript: Equatable, Sendable {
         segments = TranscriptFormatting.ordered(segments)
     }
 
-    var text: String { TranscriptFormatting.text(segments) }
+    var text: String { TranscriptFormatting.text(segments, includeSourceLabels: true) }
     var isEmpty: Bool { segments.isEmpty }
 }
 
@@ -282,20 +289,22 @@ struct TranscriptSession: Identifiable, Codable, Equatable, Sendable {
         recordedDuration ?? max(0, (endedAt ?? Date()).timeIntervalSince(startedAt))
     }
 
-    /// Plain text keeps source and time information without any markup. This is
-    /// also the full transcript copied by the session's Copy action.
-    var plainText: String { TranscriptFormatting.text(segments) }
+    private var includesSourceLabels: Bool {
+        if sources.count > 1 { return true }
+        let spoken = segments.lazy.filter { TranscriptFormatting.containsSpeech($0.text) }
+        guard let first = spoken.first else { return false }
+        return spoken.contains { $0.source != first.source }
+    }
+
+    /// Copy Transcript and the plain-text file use the same snapshot.
+    var plainText: String { TranscriptFormatting.text(segments, includeSourceLabels: includesSourceLabels) }
 
     var markdown: String {
         let safeTitle = displayTitle.replacingOccurrences(of: "\n", with: " ")
-        var lines = ["# \(safeTitle)", "", "\(startedAt.formatted(date: .long, time: .shortened))", ""]
-        for segment in TranscriptFormatting.ordered(segments) {
-            lines.append("**\(segment.metadataLabel)**")
-            lines.append("")
-            lines.append(segment.text)
-            lines.append("")
-        }
-        return lines.joined(separator: "\n").trimmingCharacters(in: .newlines) + "\n"
+        let date = startedAt.formatted(date: .long, time: .shortened)
+        let body = TranscriptFormatting.text(segments, includeSourceLabels: includesSourceLabels, markdown: true)
+        return ["# \(safeTitle)", date, body].filter { !$0.isEmpty }
+            .joined(separator: "\n\n").trimmingCharacters(in: .newlines) + "\n"
     }
 
     func exportFilename(extension fileExtension: String = "txt") -> String {
@@ -311,6 +320,10 @@ struct TranscriptSession: Identifiable, Codable, Equatable, Sendable {
 }
 
 enum TranscriptFormatting {
+    static func containsSpeech(_ text: String) -> Bool {
+        text.contains { $0.isLetter || $0.isNumber }
+    }
+
     /// Only confirmed final clocks determine chronology. All other phrases
     /// retain arrival order at the tail, including interrupted untimed finals.
     static func ordered(_ segments: [TranscriptSegment]) -> [TranscriptSegment] {
@@ -334,10 +347,12 @@ enum TranscriptFormatting {
             : String(format: "%02d:%02d", minutes, remainder)
     }
 
-    static func text(_ segments: [TranscriptSegment]) -> String {
-        ordered(segments)
-            .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .map { "\($0.metadataLabel)\n\($0.text)" }
-            .joined(separator: "\n\n")
+    static func text(_ segments: [TranscriptSegment], includeSourceLabels: Bool, markdown: Bool = false) -> String {
+        let spoken = segments.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return ordered(spoken).map { segment in
+            let header = includeSourceLabels ? segment.metadataLabel : segment.timeLabel
+            guard !header.isEmpty else { return segment.text }
+            return markdown ? "**\(header)**\n\n\(segment.text)" : "\(header)\n\(segment.text)"
+        }.joined(separator: "\n\n")
     }
 }

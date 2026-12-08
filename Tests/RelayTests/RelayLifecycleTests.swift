@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Relay
@@ -620,6 +621,66 @@ struct RelayLifecycleTests {
         audio.releaseFirstStart()
         try await waitUntil { audio.isRunning }
         #expect(await model.endSession())
+    }
+
+    @Test("Copy snapshots the selected transcript as recognition continues")
+    func copiesCurrentTranscriptWithoutInterruptingCapture() async throws {
+        let fixture = try LifecycleFixture()
+        defer { fixture.cleanUp() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let audio = TestTranscriber()
+        let model = fixture.model(service: audio)
+        let history = fixture.session()
+        model.sessions = [history]
+        model.toggleRecording()
+        try await waitUntil { model.isSelectedRecording }
+        let activeID = try #require(model.activeID)
+        #expect(model.selectedSession?.sources == Set(TranscriptSource.allCases))
+
+        pasteboard.setString("Keep this clipboard", forType: .string)
+        let beforeEmptyCopy = pasteboard.changeCount
+        #expect(model.canCopyTranscript)
+        model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.changeCount == beforeEmptyCopy)
+        #expect(model.toast?.text == "No words to copy yet")
+
+        audio.emit(TranscriptUpdate(segmentID: UUID(), source: .systemAudio,
+            text: "First speaker.", isFinal: true, timestamp: 1))
+        model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == "Them · 00:01\nFirst speaker.")
+        let phrase = UUID()
+        audio.emit(TranscriptUpdate(segmentID: phrase, source: .microphone,
+            text: "My early guess", isFinal: false, timestamp: 2))
+        model.copyTranscript(to: pasteboard)
+        let liveText = "Them · 00:01\nFirst speaker.\n\nMe · Live\nMy early guess"
+        #expect(pasteboard.string(forType: .string) == liveText)
+        #expect(model.isSelectedRecording && model.activeID == activeID)
+
+        audio.emit(TranscriptUpdate(segmentID: phrase, source: .microphone,
+            text: "My final answer.", isFinal: true, timestamp: 2))
+        #expect(pasteboard.string(forType: .string) == liveText)
+        model.copyTranscript(to: pasteboard)
+        let finalText = "Them · 00:01\nFirst speaker.\n\nMe · 00:02\nMy final answer."
+        #expect(pasteboard.string(forType: .string) == finalText)
+
+        model.selectedID = history.id
+        model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == history.plainText)
+        #expect(model.activeID == activeID && audio.isRunning && audio.startCount == 1 && audio.stopCount == 0)
+
+        model.selectedID = activeID
+        #expect(await model.pauseSession())
+        model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == finalText && model.isSelectedPaused)
+        #expect(await model.updateSelectedSources([.microphone]))
+        model.copyTranscript(to: pasteboard)
+        #expect(model.selectedSession?.sources == [.microphone])
+        #expect(pasteboard.string(forType: .string) == finalText && model.isSelectedPaused)
+        #expect(await model.endSession())
+        pasteboard.clearContents()
+        model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == finalText && model.activeID == nil)
     }
 
     @Test("Ending a session includes the recognizer's last finalized words")

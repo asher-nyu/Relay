@@ -71,7 +71,7 @@ struct RelayApp: App {
                 Divider()
                 Button("Copy Transcript", systemImage: "doc.on.doc") { model.copyTranscript() }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
-                    .disabled(!model.canExport)
+                    .disabled(!model.canCopyTranscript)
                 Button("Export Transcript…", systemImage: "square.and.arrow.up") { model.exportTranscript() }
                     .keyboardShortcut("e", modifiers: [.command])
                     .disabled(!model.canExport)

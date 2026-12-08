@@ -17,8 +17,8 @@ struct TranscriptPresentationTests {
         let view = RelayTranscriptTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 500))
         view.autoCopySelection = false
         render(transcript, in: view)
-        #expect(view.string == "System audio · 02:00\nThe confirmed system phrase.\nMicrophone · Live\nA pending microphone phrase")
-        #expect(!view.string.contains("Microphone · 00:00"))
+        #expect(view.string == "Them · 02:00\nThe confirmed system phrase.\nMe · Live\nA pending microphone phrase")
+        #expect(!view.string.contains("Me · 00:00"))
 
         // A later finalized result must still precede the pending live row;
         // the provisional numeric estimate cannot position that row.
@@ -27,17 +27,17 @@ struct TranscriptPresentationTests {
         transcript.apply(TranscriptUpdate(segmentID: microphoneID, source: .microphone,
             text: "A pending microphone phrase with more words", isFinal: false, timestamp: 4))
         render(transcript, in: view)
-        #expect(view.string == "System audio · 02:00\nThe confirmed system phrase.\nSystem audio · 03:00\nA later system phrase.\nMicrophone · Live\nA pending microphone phrase with more words")
+        #expect(view.string == "Them · 02:00\nThe confirmed system phrase.\nThem · 03:00\nA later system phrase.\nMe · Live\nA pending microphone phrase with more words")
 
         transcript.apply(TranscriptUpdate(segmentID: microphoneID, source: .microphone,
             text: "A finalized microphone phrase with more words.", isFinal: true, timestamp: 165))
         render(transcript, in: view)
-        #expect(view.string == "System audio · 02:00\nThe confirmed system phrase.\nMicrophone · 02:45\nA finalized microphone phrase with more words.\nSystem audio · 03:00\nA later system phrase.")
+        #expect(view.string == "Them · 02:00\nThe confirmed system phrase.\nMe · 02:45\nA finalized microphone phrase with more words.\nThem · 03:00\nA later system phrase.")
         #expect(!view.string.contains("· Live"))
         #expect(transcript.segments.filter { $0.id == microphoneID }.count == 1)
 
         let headers = metadata(in: view)
-        #expect(headers == ["System audio · 02:00\n", "Microphone · 02:45\n", "System audio · 03:00\n"])
+        #expect(headers == ["Them · 02:00\n", "Me · 02:45\n", "Them · 03:00\n"])
     }
 
     @Test("Both live sources remain in arrival order while their timestamp estimates change")
@@ -54,8 +54,8 @@ struct TranscriptPresentationTests {
         let view = RelayTranscriptTextView(frame: .zero)
         view.autoCopySelection = false
         render(transcript, in: view)
-        #expect(view.string == "System audio · Live\nSystem words continue\nMicrophone · Live\nMicrophone words")
-        #expect(metadata(in: view) == ["System audio · Live\n", "Microphone · Live\n"])
+        #expect(view.string == "Them · Live\nSystem words continue\nMe · Live\nMicrophone words")
+        #expect(metadata(in: view) == ["Them · Live\n", "Me · Live\n"])
     }
 
     @Test("A finalized phrase without confirmed word timing shows its source without an invented clock")
@@ -66,8 +66,8 @@ struct TranscriptPresentationTests {
         let view = RelayTranscriptTextView(frame: .zero)
         view.autoCopySelection = false
         view.applyTranscript(TranscriptPresentation.attributedText(for: session), followsTail: false)
-        #expect(view.string == "Microphone\nKeep these finalized words.")
-        #expect(metadata(in: view) == ["Microphone\n"])
+        #expect(view.string == "Me\nKeep these finalized words.")
+        #expect(metadata(in: view) == ["Me\n"])
         #expect(!view.string.contains("Live"))
         #expect(!view.string.contains("00:00"))
         #expect(!view.string.contains("·"))
@@ -140,6 +140,79 @@ struct TranscriptPresentationTests {
         #expect(selected?.contains(moving.text) == true)
         #expect(selected?.contains(neighbor.text) == false)
         #expect(mapped.count == 2)
+    }
+
+    @Test("Searching highlights every spoken match in saved and live transcripts without selecting or copying it")
+    func searchDecoratesSpokenMatchesOnly() throws {
+        let view = RelayTranscriptTextView(frame: .zero)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        view.selectionPasteboard = pasteboard
+        let session = TranscriptSession(segments: [
+            TranscriptSegment(source: .systemAudio, text: "👋 Café, CAFE and cafe\u{301}.", timestamp: 5),
+            TranscriptSegment(source: .microphone, text: "Tell me what to keep.", timestamp: 8)
+        ])
+        let content = TranscriptPresentation.attributedText(for: session)
+        let string = content.string as NSString
+        view.applyTranscript(content, followsTail: false, sessionID: session.id)
+        let selection = string.range(of: "keep")
+        view.setSelectedRange(selection, affinity: .downstream, stillSelecting: false)
+        let clipboardRevision = pasteboard.changeCount
+        let layout = try #require(view.layoutManager)
+        let storage = try #require(view.textStorage)
+        let renderedBeforeSearch = NSAttributedString(attributedString: storage)
+        let observation = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification,
+                                                                object: storage, queue: nil) { _ in
+            Issue.record("Changing search alone must leave the displayed text storage untouched.")
+        }
+        defer { NotificationCenter.default.removeObserver(observation) }
+        func markedText() -> String {
+            (0..<content.length).filter {
+                layout.temporaryAttribute(.backgroundColor, atCharacterIndex: $0, effectiveRange: nil) != nil
+            }.map { string.substring(with: NSRange(location: $0, length: 1)) }.joined()
+        }
+        for followsTail in [false, true] {
+            view.applyTranscript(content, followsTail: followsTail, sessionID: session.id, searchQuery: "caFÉ")
+            #expect(markedText() == "CaféCAFEcafe\u{301}")
+            let offset = string.range(of: "Café").location
+            #expect(layout.temporaryAttribute(.foregroundColor, atCharacterIndex: offset, effectiveRange: nil) as? NSColor == TranscriptSearch.foregroundColor)
+            view.applyTranscript(content, followsTail: followsTail, sessionID: session.id, searchQuery: "ME")
+            #expect(markedText() == "me", "The source label Me is context outside the spoken phrase.")
+            view.applyTranscript(content, followsTail: followsTail, sessionID: session.id, searchQuery: "")
+            #expect(markedText().isEmpty)
+            #expect(view.selectedRange() == selection)
+        }
+        #expect(pasteboard.changeCount == clipboardRevision)
+        #expect(storage.isEqual(to: renderedBeforeSearch))
+        #expect(TranscriptSearch.matchRanges(in: "a.b and aXb", query: "a.b") == [NSRange(location: 0, length: 3)])
+    }
+
+    @Test("Search follows arriving and revised words while the query stays the same")
+    func searchFollowsRecognitionRevisions() throws {
+        let view = RelayTranscriptTextView(frame: .zero)
+        let layout = try #require(view.layoutManager)
+        let id = UUID()
+        let phraseID = UUID()
+        var transcript = SessionTranscript()
+        func update(_ text: String, final: Bool) {
+            transcript.apply(TranscriptUpdate(segmentID: phraseID, source: .microphone,
+                text: text, isFinal: final, timestamp: 4))
+            let session = TranscriptSession(segments: transcript.segments)
+            view.applyTranscript(TranscriptPresentation.attributedText(for: session),
+                                 followsTail: !final, sessionID: id, searchQuery: "note")
+        }
+        func isMarked(_ word: String) -> Bool {
+            let offset = (view.string as NSString).range(of: word).location
+            guard offset != NSNotFound else { return false }
+            return layout.temporaryAttribute(.backgroundColor, atCharacterIndex: offset, effectiveRange: nil) != nil
+        }
+        update("Take a vote", final: false)
+        #expect(!isMarked("vote"))
+        update("Take a note", final: false)
+        #expect(isMarked("note"))
+        update("Take a vote. My note is ready.", final: true)
+        #expect(!isMarked("vote"))
+        #expect(isMarked("note"))
     }
 
     private func transcriptWithPendingMicrophone(id: UUID) -> SessionTranscript {

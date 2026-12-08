@@ -22,13 +22,22 @@ final class RelayUITests: XCTestCase {
         return app
     }
 
+    private var runningTestApp: NSRunningApplication? {
+        #if DEBUG
+        let bundleID = "com.asherbloom.Relay.local"
+        #else
+        let bundleID = "com.asherbloom.Relay"
+        #endif
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first(where: \.isActive)
+    }
+
     @discardableResult
     private func activateMainWindow(in app: XCUIApplication,
                                     file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         app.activate()
         // Use the normal Launch Services open event for the test-hosted app,
         // so a running process with no presented scene exposes its main window.
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.asherbloom.Relay").first,
+        if let running = runningTestApp,
            let url = running.bundleURL {
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
         }
@@ -344,6 +353,18 @@ final class RelayUITests: XCTestCase {
         assertNoSaveError(in: window)
     }
 
+    private func enableSystemAudioForMicrophoneOnlyTranscript(in window: XCUIElement) {
+        window.buttons["relay.audioSources"].click()
+        let systemAudio = window.checkBoxes["relay.editSource.systemAudio"]
+        XCTAssertTrue(systemAudio.waitForExistence(timeout: 5))
+        XCTAssertFalse(isChecked(systemAudio))
+        XCTAssertTrue(isChecked(window.checkBoxes["relay.editSource.microphone"]))
+        systemAudio.click()
+        let apply = window.buttons["relay.sources.apply"]
+        apply.click()
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 10))
+    }
+
     private func assertNewRelayConfirmation(in app: XCUIApplication) {
         let window = app.windows.firstMatch
         let text = window.textViews["relay.transcript"]
@@ -395,6 +416,8 @@ final class RelayUITests: XCTestCase {
         let microphone = element("relay.source.microphone", in: app)
         XCTAssertTrue(systemAudio.exists)
         XCTAssertTrue(microphone.exists)
+        XCTAssertEqual(systemAudio.label, "Them (system audio)")
+        XCTAssertEqual(microphone.label, "Me (microphone)")
         systemAudio.click()
         microphone.click()
         XCTAssertFalse(start.isEnabled, "Starting requires at least one selected audio source.")
@@ -404,12 +427,13 @@ final class RelayUITests: XCTestCase {
         XCTAssertFalse(element("relay.exportTranscript", in: app).exists)
     }
 
-    func testSettingsMenuAndKeyboardShortcutAreRemoved() {
+    func testSettingsMenuAndKeyboardShortcutAreRemoved() throws {
         let app = launch()
         defer { app.terminate() }
         let window = app.windows.firstMatch
         XCTAssertTrue(window.buttons["relay.start"].waitForExistence(timeout: 10))
-        app.menuBars.menuBarItems["Relay"].click()
+        let appMenu = try XCTUnwrap(runningTestApp?.localizedName)
+        app.menuBars.menuBarItems[appMenu].click()
         let settings = NSPredicate(format: "label BEGINSWITH %@", "Settings")
         XCTAssertFalse(app.menuItems.matching(settings).firstMatch.exists)
         window.typeKey(.escape, modifierFlags: [])
@@ -528,6 +552,31 @@ final class RelayUITests: XCTestCase {
         XCTAssertTrue(jump.waitForNonExistence(timeout: 5), "Manually scrolling back to the tail also resumes following.")
     }
 
+    func testRecordingTranscriptCanBeCopiedByButtonAndKeyboardShortcut() {
+        let app = launch(fixture: true, fixtureState: "recording")
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let pause = window.buttons["relay.pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 10))
+        let copy = window.buttons["relay.copyTranscript"]
+        XCTAssertTrue(copy.isEnabled && copy.isHittable)
+        let pasteboard = NSPasteboard.general
+        let beforeClick = pasteboard.changeCount
+        copy.click()
+        XCTAssertGreaterThan(pasteboard.changeCount, beforeClick)
+        let snapshot = pasteboard.string(forType: .string) ?? ""
+        XCTAssertTrue(snapshot.hasPrefix("Them · 00:00\nThe clearest ideas"))
+        XCTAssertTrue(snapshot.contains("Me · 00:12\nAgreed."))
+        XCTAssertTrue(snapshot.hasSuffix("I’ll bring the updated notes to the review."))
+
+        let beforeShortcut = pasteboard.changeCount
+        window.typeKey("c", modifierFlags: [.command, .shift])
+        XCTAssertGreaterThan(pasteboard.changeCount, beforeShortcut)
+        XCTAssertEqual(pasteboard.string(forType: .string), snapshot)
+        XCTAssertTrue(pause.isEnabled)
+        XCTAssertFalse(element("relay.exportTranscript", in: app).exists)
+    }
+
     func testCompletedTranscriptCanBeCopiedInFull() {
         let app = launch(fixture: true)
         defer { app.terminate() }
@@ -541,8 +590,8 @@ final class RelayUITests: XCTestCase {
         XCTAssertTrue(copy.isEnabled)
         copy.click()
         let copied = NSPasteboard.general.string(forType: .string) ?? ""
-        XCTAssertTrue(copied.contains("System audio"))
-        XCTAssertTrue(copied.contains("Microphone"))
+        XCTAssertTrue(copied.contains("Them · 00:00\nThe clearest ideas"))
+        XCTAssertTrue(copied.contains("Me · 00:12\nAgreed."))
         XCTAssertTrue(copied.contains("The clearest ideas are often the ones we can explain simply."))
         XCTAssertTrue(copied.contains("We can share the revised prototype on Thursday"))
         XCTAssertTrue(copied.contains("I’ll bring the updated notes to the review."))
@@ -568,6 +617,80 @@ final class RelayUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
         XCTAssertEqual(text.value as? String, before)
         XCTAssertTrue(export.isEnabled)
+    }
+
+    func testExportedFilesLabelSpeechWhenBothSourcesAreSelectedAndOneIsSilent() throws {
+        let app = launch(fixture: true, history: true)
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        selectTranscript("Project Notes", in: app)
+        let words = "The next review is scheduled for Friday."
+        let labeled = "Me · 00:03"
+        let text = transcript(in: app)
+        XCTAssertEqual(text.value as? String, "\(labeled)\n\(words)")
+        enableSystemAudioForMicrophoneOnlyTranscript(in: window)
+
+        let files = try exportFiles(named: "Project Notes", from: app)
+        XCTAssertEqual(files.plainText, "\(labeled)\n\(words)")
+        XCTAssertTrue(files.markdown.hasPrefix("# Project Notes\n\n"))
+        XCTAssertTrue(files.markdown.hasSuffix("\n\n**\(labeled)**\n\n\(words)\n"))
+        XCTAssertFalse(files.markdown.contains("Them"), "The silent source has no transcript line of its own.")
+        XCTAssertEqual(text.value as? String, "\(labeled)\n\(words)")
+    }
+
+    func testCopyAndExportKeepBothSourceLabelsAfterSwitchingToMicrophoneOnly() throws {
+        let app = launch(fixture: true)
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let text = transcript(in: app)
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        let original = try XCTUnwrap(text.value as? String)
+        chooseMicrophoneOnly(in: app)
+        XCTAssertEqual(text.value as? String, original)
+        let pasteboard = NSPasteboard.general
+        let initialRevision = pasteboard.changeCount
+        window.buttons["relay.copyTranscript"].click()
+        XCTAssertGreaterThan(pasteboard.changeCount, initialRevision)
+        let copied = try XCTUnwrap(pasteboard.string(forType: .string))
+        XCTAssertTrue(copied.hasPrefix("Them · 00:00\nThe clearest ideas"))
+        XCTAssertTrue(copied.contains("Me · 00:12\nAgreed."))
+        XCTAssertTrue(copied.contains("Them · 00:24\nThat gives us"))
+
+        let files = try exportFiles(named: "Design Review", from: app)
+        XCTAssertEqual(files.plainText, copied)
+        XCTAssertTrue(files.markdown.hasPrefix("# Design Review\n\n"))
+        XCTAssertTrue(files.markdown.contains("**Them · 00:00**\n\nThe clearest ideas"))
+        XCTAssertTrue(files.markdown.contains("**Me · 00:12**\n\nAgreed."))
+        XCTAssertTrue(files.markdown.contains("**Them · 00:24**\n\nThat gives us"))
+    }
+
+    private func exportFiles(named title: String, from app: XCUIApplication) throws -> (plainText: String, markdown: String) {
+        let window = app.windows.firstMatch
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent("RelayExport-\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: directory) }
+
+        func save(_ label: String, fileExtension: String) throws -> String {
+            chooseMenuItem(label, from: element("relay.exportTranscript", in: app), in: app)
+            let panel = window.sheets.firstMatch
+            XCTAssertTrue(panel.waitForExistence(timeout: 5))
+            app.typeKey("g", modifierFlags: [.command, .shift])
+            app.typeKey("a", modifierFlags: [.command])
+            app.typeText(directory.path)
+            app.typeKey(.return, modifierFlags: [])
+            let name = directory.lastPathComponent
+            let destination = NSPredicate(format: "label == %@ OR title == %@ OR value == %@", name, name, name)
+            XCTAssertTrue(panel.descendants(matching: .any).matching(destination).firstMatch.waitForExistence(timeout: 5),
+                          "Verify the temporary destination before saving any file.")
+            panel.buttons["Save"].click()
+            XCTAssertTrue(panel.waitForNonExistence(timeout: 10))
+            let file = directory.appendingPathComponent("\(title).\(fileExtension)")
+            let written = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in manager.fileExists(atPath: file.path) }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [written], timeout: 5), .completed)
+            return try String(contentsOf: file, encoding: .utf8)
+        }
+        return try (save("Plain Text (.txt)", fileExtension: "txt"), save("Markdown (.md)", fileExtension: "md"))
     }
 
     func testNewTranscriptionKeyboardShortcutReturnsToReadyState() {
@@ -596,6 +719,76 @@ final class RelayUITests: XCTestCase {
         search.typeKey(.delete, modifierFlags: [])
         XCTAssertTrue(app.staticTexts["No matching transcripts"].waitForNonExistence(timeout: 3))
         XCTAssertTrue(element("relay.sessionList", in: app).exists)
+    }
+
+    func testSearchHighlightsLiveTranscript() throws {
+        try verifySearchHighlight(state: "recording")
+    }
+
+    func testSearchHighlightsPausedTranscript() throws {
+        try verifySearchHighlight(state: "paused")
+    }
+
+    func testSearchHighlightsSavedTranscript() throws {
+        try verifySearchHighlight(state: nil)
+    }
+
+    private func verifySearchHighlight(state: String?) throws {
+        let app = launch(fixture: true, fixtureState: state)
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let text = transcript(in: app)
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        let original = try XCTUnwrap(text.value as? String)
+        let search = app.searchFields.firstMatch
+        search.click()
+
+        // Measure the pixels AppKit draws inside the visible transcript. Temporary
+        // layout attributes do not appear in the text view's accessibility value.
+        func highlightedSamples() throws -> Int {
+            let shot = try XCTUnwrap(NSBitmapImageRep(data: window.screenshot().pngRepresentation)?.cgImage)
+            let frame = window.frame
+            let visible = frame.intersection(text.frame)
+            let sx = CGFloat(shot.width) / frame.width
+            let sy = CGFloat(shot.height) / frame.height
+            let crop = CGRect(x: (visible.minX - frame.minX) * sx, y: (visible.minY - frame.minY) * sy,
+                              width: visible.width * sx, height: visible.height * sy)
+            let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(shot.cropping(to: crop)))
+            var count = 0
+            for y in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+                for x in stride(from: 0, to: bitmap.pixelsWide, by: 4) {
+                    if let pixel = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                       pixel.redComponent > 0.7, pixel.greenComponent > 0.65,
+                       min(pixel.redComponent, pixel.greenComponent) - pixel.blueComponent > 0.2 { count += 1 }
+                }
+            }
+            return count
+        }
+
+        func waitForHighlight(_ condition: (Int) -> Bool, _ message: String) throws {
+            let deadline = Date().addingTimeInterval(4)
+            var samples = try highlightedSamples()
+            while !condition(samples), Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+                samples = try highlightedSamples()
+            }
+            if !condition(samples) {
+                add(XCTAttachment(screenshot: window.screenshot()))
+                XCTFail("\(message) (\(samples) highlighted samples)")
+            }
+        }
+
+        let baseline = try highlightedSamples()
+        // All three fixture paragraphs include "the", including the line visible
+        // at the live tail. Uppercase exercises the actual search field's matching.
+        search.typeText("THE")
+        try waitForHighlight({ $0 > baseline + 5 }, "Search should highlight the visible transcript")
+        XCTAssertEqual(text.value as? String, original)
+        search.typeKey("a", modifierFlags: [.command])
+        search.typeKey(.delete, modifierFlags: [])
+        try waitForHighlight({ $0 <= baseline + 2 }, "Clearing search should remove the highlight")
+        XCTAssertEqual(text.value as? String, original)
+        if state == "recording" { XCTAssertTrue(window.buttons["relay.pause"].isEnabled) }
     }
 
     func testRecordingTranscriptCanBeDeleted() {
@@ -748,8 +941,8 @@ final class RelayUITests: XCTestCase {
         let text = transcript(in: app)
         XCTAssertTrue(text.waitForExistence(timeout: 10))
         let visible = text.value as? String ?? ""
-        XCTAssertTrue(visible.contains("System audio"))
-        XCTAssertTrue(visible.contains("Microphone"))
+        XCTAssertTrue(visible.contains("Them · 00:00\nThe clearest ideas"))
+        XCTAssertTrue(visible.contains("Me · 00:12\nAgreed."))
 
         text.click()
         app.typeKey("a", modifierFlags: [.command])
@@ -757,8 +950,8 @@ final class RelayUITests: XCTestCase {
         XCTAssertTrue(selectedPassage.contains("The clearest ideas are often the ones we can explain simply."))
         XCTAssertTrue(selectedPassage.contains("We can share the revised prototype on Thursday"))
         XCTAssertTrue(selectedPassage.contains("I’ll bring the updated notes to the review."))
-        XCTAssertFalse(selectedPassage.contains("System audio"))
-        XCTAssertFalse(selectedPassage.contains("Microphone"))
+        XCTAssertFalse(selectedPassage.contains("Them ·"))
+        XCTAssertFalse(selectedPassage.contains("Me ·"))
         XCTAssertFalse(selectedPassage.contains("0:00"))
 
         // Replace the automatically copied value to prove Command-C performs
@@ -768,14 +961,14 @@ final class RelayUITests: XCTestCase {
         app.typeKey("c", modifierFlags: [.command])
         let nativeCopy = NSPasteboard.general.string(forType: .string) ?? ""
         XCTAssertEqual(nativeCopy, selectedPassage)
-        XCTAssertFalse(nativeCopy.contains("System audio"))
-        XCTAssertFalse(nativeCopy.contains("Microphone"))
+        XCTAssertFalse(nativeCopy.contains("Them ·"))
+        XCTAssertFalse(nativeCopy.contains("Me ·"))
         XCTAssertFalse(nativeCopy.contains("0:00"))
 
         app.buttons["relay.copyTranscript"].click()
         let fullCopy = NSPasteboard.general.string(forType: .string) ?? ""
-        XCTAssertTrue(fullCopy.contains("System audio"))
-        XCTAssertTrue(fullCopy.contains("Microphone"))
+        XCTAssertTrue(fullCopy.contains("Them · 00:00\nThe clearest ideas"))
+        XCTAssertTrue(fullCopy.contains("Me · 00:12\nAgreed."))
         XCTAssertTrue(fullCopy.contains("The clearest ideas are often the ones we can explain simply."))
         XCTAssertTrue(fullCopy.contains("We can share the revised prototype on Thursday"))
         XCTAssertTrue(fullCopy.contains("I’ll bring the updated notes to the review."))
@@ -833,6 +1026,8 @@ final class RelayUITests: XCTestCase {
         let systemAudio = window.checkBoxes["relay.editSource.systemAudio"]
         let microphone = window.checkBoxes["relay.editSource.microphone"]
         XCTAssertTrue(systemAudio.waitForExistence(timeout: 5))
+        XCTAssertEqual(systemAudio.label, "Them (system audio)")
+        XCTAssertEqual(microphone.label, "Me (microphone)")
         XCTAssertTrue(isChecked(systemAudio))
         XCTAssertTrue(isChecked(microphone))
         XCTAssertTrue(window.staticTexts["Changes apply to new audio."].exists)
@@ -931,7 +1126,7 @@ final class RelayUITests: XCTestCase {
 
         selectTranscript("Project Notes", in: app)
         let historyContent = text.value as? String ?? ""
-        XCTAssertTrue(historyContent.contains("The next review is scheduled for Friday."))
+        XCTAssertTrue(historyContent.contains("Me · 00:03\nThe next review is scheduled for Friday."))
         XCTAssertNotEqual(historyContent, recordingContent, "Each fixture represents a different saved transcript.")
         let resume = window.buttons["relay.resume"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
@@ -940,8 +1135,14 @@ final class RelayUITests: XCTestCase {
         let copy = window.buttons["relay.copyTranscript"]
         XCTAssertTrue(copy.isEnabled)
         copy.click()
-        let savedHistoryCopy = NSPasteboard.general.string(forType: .string) ?? ""
-        XCTAssertTrue(savedHistoryCopy.contains("The next review is scheduled for Friday."))
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "00:03\nThe next review is scheduled for Friday.")
+
+        enableSystemAudioForMicrophoneOnlyTranscript(in: window)
+        XCTAssertEqual(text.value as? String, historyContent)
+        copy.click()
+        let savedHistoryCopy = NSPasteboard.general.string(forType: .string)
+        XCTAssertEqual(savedHistoryCopy, "Me · 00:03\nThe next review is scheduled for Friday.",
+                       "With both sources selected, the microphone line gains a label even though system audio was silent.")
 
         resume.click()
         let firstSheet = assertResumeConfirmation(in: window)
@@ -1058,7 +1259,7 @@ final class RelayUITests: XCTestCase {
             }
             return nil
         }
-        let running = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "com.asherbloom.Relay").first)
+        let running = try XCTUnwrap(runningTestApp)
         let nativeText = try XCTUnwrap(findTranscript(AXUIElementCreateApplication(running.processIdentifier)),
                                       "Resolve the actual native text surface before synthesizing the drag.")
 
@@ -1078,7 +1279,7 @@ final class RelayUITests: XCTestCase {
             XCTAssertTrue(window.frame.contains(rect), "Every drag endpoint must be visible in the window.")
             return rect
         }
-        let headerGlyph = try bounds(for: visible.range(of: "System audio"))
+        let headerGlyph = try bounds(for: visible.range(of: "Them · 00:00"))
         let firstGlyph = try bounds(for: visible.range(of: "The clearest"))
         let lastGlyph = try bounds(for: visible.range(of: "review.", options: .backwards))
         let firstPoint = CGPoint(x: firstGlyph.minX + 0.25, y: firstGlyph.midY)

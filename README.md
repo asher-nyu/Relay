@@ -1,6 +1,6 @@
 # Relay
 
-Relay transcribes audio playing on your Mac and speech from your microphone into a live, selectable transcript. Select any passage to copy the spoken words automatically; the clipboard keeps updating while you drag. Only spoken words are highlighted and copied; source labels and timestamps remain visible as context. Pause a Relay to copy the full transcript or export it as plain text or Markdown, retaining source labels and timestamps. Saved Relays can be resumed later.
+Relay transcribes audio playing on your Mac and speech from your microphone into a live, selectable transcript. Select any passage to copy the spoken words automatically; the clipboard keeps updating while you drag. Only spoken words are highlighted and copied; source labels and timestamps remain visible as context. Copy the full transcript at any point, including while speech is still coming in. Pause to export it as plain text or Markdown. Full copies and exports keep the timestamps. They also include **Me** and **Them** when both audio sources are selected, even if one is silent. A transcript containing speech from both sources keeps those labels after you switch to one input. Saved Relays can be resumed later.
 
 [Relay on the App Store](https://apps.apple.com/us/app/relay-live-transcription/id6825155109)
 
@@ -10,12 +10,14 @@ Relay transcribes audio playing on your Mac and speech from your microphone into
 
 On first launch, Relay requests microphone and system-audio access and opens the relevant macOS Privacy settings when access needs to be enabled. Setup remains visible until both permissions are granted. Apple groups system-audio access under **Screen & System Audio Recording**; Relay consumes audio, without receiving or saving screen frames.
 
-1. Choose **System audio**, **Microphone**, or both.
+1. Choose **Me (microphone)**, **Them (system audio)**, or both. The transcript shows **Me** or **Them** beside each timestamp.
 2. Choose a language. English is selected initially; your choice becomes the starting language for the next new Relay. **Auto Detect** identifies the initial spoken language from the audio; it does not continuously switch between languages during a session.
 3. Click **Start Transcription**.
 4. Select text at any point to copy it. Keep dragging to update the clipboard before releasing the mouse. A brief **Copied** confirmation appears when you release the mouse, then fades away.
 5. Click **Pause** to stop capture and save the transcript. Click **Resume** to continue in the same file. The timer counts captured time, excluding preparation and pauses; a new Relay starts at **00:00** when capture is ready, and a resumed Relay continues from its saved duration.
-6. Use **Copy Transcript** or **Export Transcript** in the toolbar to copy or export a paused or saved transcript.
+6. Click **Copy Transcript** or press **⇧⌘C** to copy all the words currently shown. Recording can continue while you use the copy. To export a paused or saved transcript, choose **Export Transcript**.
+
+Search transcripts by title or spoken words. Matches are highlighted as you type, including new words that arrive during a live session. Clear the search to remove the highlights.
 
 Live transcripts follow the latest words, including while Relay is in the background. Scroll up to read earlier text without being pulled back down. Click the downward arrow, **Jump to Latest**, or scroll back to the bottom to resume following. Text stays steady while you select a passage.
 
@@ -27,7 +29,7 @@ Choose **New Relay** or press **⌘N** to prepare another file. While recording,
 
 Swipe left on a sidebar transcript to reveal **Rename** and **Delete**, or use its context menu. Deletion moves its file to the Trash, whether it is recording, paused, or saved. Deleting the recording transcript stops its capture; deleting another transcript leaves the current recording running.
 
-Speaker echo reduction processes the microphone input to reduce playback picked up from the speakers, including when **Microphone** is the only selected source. It uses system audio locally as a cancellation reference; only selected sources are transcribed. Echo reduction and automatic selection copying are built into Relay. Relay reconnects the microphone when audio devices change. If no microphone is available, microphone capture waits while system audio continues. The source labels identify the audio input, rather than individual speakers.
+Speaker echo reduction processes the microphone input to reduce playback picked up from the speakers, including when **Me (microphone)** is the only selected source. It uses system audio locally as a cancellation reference; only selected sources are transcribed. Echo reduction and automatic selection copying are built into Relay. Relay reconnects the microphone when audio devices change. If no microphone is available, microphone capture waits while system audio continues. The source labels identify the audio input, rather than individual speakers.
 
 ## Files and privacy
 
@@ -57,13 +59,15 @@ git clone git@github.com:asher-nyu/Relay.git .
 
 Open `Relay.xcodeproj` in Xcode. The project contains the Mac app, Swift Testing unit tests, and XCTest interface tests. Development uses Xcode 27.1 and Swift 6; the application targets macOS 26 or later and requires a Mac supported by Apple's on-device SpeechTranscriber.
 
-The approved layered icon lives in `Design/Relay.icon`. Xcode compiles it directly for the application. `Design/Relay.png` is its preview.
+The App Store icon lives in `Design/Relay.icon`. The beta icon in `Design/RelayBeta.icon` uses the same layered speech bubbles with an indigo background and a periwinkle front bubble. Both are editable in Icon Composer. Transcript documents use the original artwork.
 
-Build and test with:
+Use the Debug configuration for local development. It builds **Relay Beta.app** with the bundle identifier `com.asherbloom.Relay.local`. For regular use, keep it in `~/Applications/Relay Beta.app` and select **Relay Beta** when granting microphone and system audio permissions. Debug uses the same iCloud Relay document container and needs a development provisioning profile that authorizes it. The Release configuration produces **Relay.app** for App Store distribution.
+
+Build and test the local configuration with these commands.
 
 ```sh
-xcodebuild -project Relay.xcodeproj -scheme Relay -destination 'platform=macOS' build
-xcodebuild -project Relay.xcodeproj -scheme Relay -destination 'platform=macOS' test
+xcodebuild -project Relay.xcodeproj -scheme Relay -configuration Debug -destination 'platform=macOS' build
+xcodebuild -project Relay.xcodeproj -scheme Relay -configuration Debug -destination 'platform=macOS' test
 ```
 
 The **Relay Audio Integration** scheme enables the integration suite with `RELAY_AUDIO_INTEGRATION=1` in the test-process environment. It uses fictional synthesized English and Spanish fixtures, exercises the real on-device recognizers and language detector, and may download language models. It does not open the microphone or capture the computer's audio. Interface tests use a separate temporary library and fictional transcripts.

@@ -98,9 +98,9 @@ struct SelectionPolicyTests {
     }
     private func attributedFixture() -> NSAttributedString {
         let text = NSMutableAttributedString(string: "")
-        text.append(NSAttributedString(string: "System audio · 0:00\n", attributes: [.relayTranscriptMetadata: true]))
+        text.append(NSAttributedString(string: "Them · 0:00\n", attributes: [.relayTranscriptMetadata: true]))
         text.append(NSAttributedString(string: "First sentence.\n"))
-        text.append(NSAttributedString(string: "Microphone · 0:12\n", attributes: [.relayTranscriptMetadata: true]))
+        text.append(NSAttributedString(string: "Me · 0:12\n", attributes: [.relayTranscriptMetadata: true]))
         text.append(NSAttributedString(string: "Second sentence with 👋🏽 and café."))
         return text
     }
@@ -126,17 +126,17 @@ struct SelectionPolicyTests {
     func partialHeader() {
         let text = attributedFixture()
         let string = text.string as NSString
-        let start = string.range(of: "audio").location
+        let start = string.range(of: "hem").location
         let end = NSMaxRange(string.range(of: "First"))
         #expect(TranscriptSelectionPolicy.selectedText(in: text, ranges: [NSRange(location: start, length: end - start)]) == "First")
-        let header = string.range(of: "Microphone · 0:12\n")
+        let header = string.range(of: "Me · 0:12\n")
         #expect(TranscriptSelectionPolicy.selectedText(in: text, ranges: [header]) == nil)
     }
 
     @Test("Speech that resembles a source label or timecode is preserved verbatim")
     func spokenLabelsRemain() {
-        let spoken = "Say System audio · 0:00, then say Microphone at 0:12."
-        let text = NSMutableAttributedString(string: "Microphone · 0:01\n", attributes: [.relayTranscriptMetadata: true])
+        let spoken = "Say Them · 0:00, then say Me at 0:12."
+        let text = NSMutableAttributedString(string: "Me · 0:01\n", attributes: [.relayTranscriptMetadata: true])
         text.append(NSAttributedString(string: spoken))
         #expect(TranscriptSelectionPolicy.selectedText(in: text, ranges: [NSRange(location: 0, length: text.length)]) == spoken)
     }
@@ -144,7 +144,7 @@ struct SelectionPolicyTests {
     @Test("Removing a metadata-only line break still separates spoken segments")
     func metadataBoundary() {
         let text = NSMutableAttributedString(string: "First.")
-        text.append(NSAttributedString(string: "\nMicrophone · 0:12\n", attributes: [.relayTranscriptMetadata: true]))
+        text.append(NSAttributedString(string: "\nMe · 0:12\n", attributes: [.relayTranscriptMetadata: true]))
         text.append(NSAttributedString(string: "Second."))
         #expect(TranscriptSelectionPolicy.selectedText(in: text, ranges: [NSRange(location: 0, length: text.length)]) == "First.\nSecond.")
     }
@@ -202,7 +202,7 @@ struct SelectionPolicyTests {
         view.selectionPasteboard = pasteboard
         let text = attributedFixture()
         view.applyTranscript(text, followsTail: false)
-        let header = (text.string as NSString).range(of: "System audio · 0:00\n")
+        let header = (text.string as NSString).range(of: "Them · 0:00\n")
         view.setSelectedRange(header, affinity: .downstream, stillSelecting: true)
         view.copy(nil)
         #expect(!view.writeSelection(to: pasteboard, types: [.string]))
@@ -271,9 +271,9 @@ struct SelectionPolicyTests {
 
         // Exercise the multiple-range setter independently, including a header
         // selected on its own and a partial header joined to spoken words.
-        let firstHeader = (text.string as NSString).range(of: "System audio · 0:00\n")
+        let firstHeader = (text.string as NSString).range(of: "Them · 0:00\n")
         let firstBody = (text.string as NSString).range(of: "First sentence.")
-        let secondHeader = (text.string as NSString).range(of: "Microphone · 0:12\n")
+        let secondHeader = (text.string as NSString).range(of: "Me · 0:12\n")
         let secondWords = (text.string as NSString).range(of: "Second sentence")
         view.setSelectedRanges([
             NSValue(range: firstHeader),
@@ -313,7 +313,7 @@ struct SelectionPolicyTests {
         let text = attributedFixture()
         view.applyTranscript(text, followsTail: false)
 
-        let header = (text.string as NSString).range(of: "Microphone · 0:12\n")
+        let header = (text.string as NSString).range(of: "Me · 0:12\n")
         view.setSelectedRanges([NSValue(range: header)], affinity: .upstream, stillSelecting: stillSelecting)
         #expect(view.selectedRanges.count == 1)
         #expect(view.selectedRange().length == 0)
@@ -381,8 +381,8 @@ struct SelectionPolicyTests {
         let copied = pasteboard.string(forType: .string) ?? ""
         #expect(copied.contains("Second selected phrase.\nFirst selected phrase."))
         #expect(!copied.contains("\n\n"))
-        #expect(!copied.contains("System audio"))
-        #expect(!copied.contains("Microphone"))
+        #expect(!copied.contains("Them ·"))
+        #expect(!copied.contains("Me ·"))
     }
 
     @MainActor private func expectMetadataUnselected(in view: RelayTranscriptTextView) {

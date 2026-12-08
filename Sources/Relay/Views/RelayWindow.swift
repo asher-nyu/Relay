@@ -33,18 +33,20 @@ struct RelayWindow: View {
                     ToolbarItem(placement: .primaryAction) { audioSourcesControl }
                     ToolbarItem(placement: .primaryAction) { conversationLanguageControl }
                 }
-                if model.canExport {
+                if model.canCopyTranscript {
                     ToolbarItemGroup(placement: .primaryAction) {
                         Button("Copy Transcript", systemImage: "doc.on.doc", action: model.copyTranscript)
                             .help("Copy the full transcript (⇧⌘C)")
                             .accessibilityIdentifier("relay.copyTranscript")
-                        Menu {
-                            Button("Plain Text (.txt)") { model.exportTranscript() }
-                            Button("Markdown (.md)") { model.exportTranscript(markdown: true) }
-                        } label: { Label("Export Transcript", systemImage: "square.and.arrow.up") }
-                        .menuIndicator(.hidden)
-                        .help("Export the full transcript")
-                        .accessibilityIdentifier("relay.exportTranscript")
+                        if model.canExport {
+                            Menu {
+                                Button("Plain Text (.txt)") { model.exportTranscript() }
+                                Button("Markdown (.md)") { model.exportTranscript(markdown: true) }
+                            } label: { Label("Export Transcript", systemImage: "square.and.arrow.up") }
+                            .menuIndicator(.hidden)
+                            .help("Export the full transcript")
+                            .accessibilityIdentifier("relay.exportTranscript")
+                        }
                     }
                 }
             }
@@ -292,11 +294,11 @@ struct RelayWindow: View {
                                 Circle().fill(.red).frame(width: 6, height: 6)
                                     .accessibilityLabel("Recording")
                             }
-                            Text(session.displayTitle)
+                            searchResultText(session.displayTitle)
                                 .font(.system(size: 13, weight: .semibold))
                                 .lineLimit(1)
                         }
-                        Text(session.segments.first?.text ?? (session.endedAt == nil ? "Listening for speech…" : "No speech transcribed"))
+                        sidebarPreview(for: session)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -373,6 +375,34 @@ struct RelayWindow: View {
         .alert(item: $presentedNewSessionPrompt, content: newSessionAlert)
     }
 
+    private func searchResultText(_ text: String) -> Text {
+        guard !model.search.isEmpty else { return Text(verbatim: text) }
+        var result = AttributedString(text)
+        for match in TranscriptSearch.matchRanges(in: text, query: model.search) {
+            guard let range = Range(match, in: text),
+                  let start = AttributedString.Index(range.lowerBound, within: result),
+                  let end = AttributedString.Index(range.upperBound, within: result) else { continue }
+            result[start..<end].backgroundColor = Color(nsColor: TranscriptSearch.backgroundColor)
+            result[start..<end].foregroundColor = Color(nsColor: TranscriptSearch.foregroundColor)
+        }
+        return Text(result)
+    }
+
+    private func sidebarPreview(for session: TranscriptSession) -> Text {
+        if !model.search.isEmpty {
+            for segment in session.segments {
+                let text = segment.text
+                guard let match = text.localizedStandardRange(of: model.search) else { continue }
+                // Keep a match near the beginning of the two-line preview, even in a long phrase.
+                let start = text.index(match.lowerBound, offsetBy: -12, limitedBy: text.startIndex) ?? text.startIndex
+                let end = text.index(match.upperBound, offsetBy: 100, limitedBy: text.endIndex) ?? text.endIndex
+                let excerpt = (start == text.startIndex ? "" : "…") + String(text[start..<end])
+                return searchResultText(excerpt)
+            }
+        }
+        return Text(verbatim: session.segments.first?.text ?? (session.endedAt == nil ? "Listening for speech…" : "No speech transcribed"))
+    }
+
     private var startView: some View {
         GeometryReader { geometry in
             ScrollView(.vertical) {
@@ -386,7 +416,7 @@ struct RelayWindow: View {
                                     .gridColumnAlignment(.trailing)
                                 HStack(spacing: 18) {
                                     ForEach(TranscriptSource.allCases, id: \.self) { source in
-                                        Toggle(source.displayName, isOn: Binding(
+                                        Toggle(source.selectionLabel, isOn: Binding(
                                             get: { model.sources.contains(source) },
                                             set: { _ in model.toggleSource(source) }))
                                             .toggleStyle(.checkbox)
@@ -470,7 +500,7 @@ struct RelayWindow: View {
                 .padding(.vertical, 10)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(session.displayTitle)
+                    searchResultText(session.displayTitle)
                         .font(.system(size: 18, weight: .semibold))
                         .tracking(-0.3)
                         .lineLimit(1)
@@ -505,6 +535,7 @@ struct RelayWindow: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 TranscriptTextView(attributedText: TranscriptPresentation.attributedText(for: session),
+                                   searchQuery: model.search,
                                    autoCopySelection: model.autoCopySelection,
                                    followsTail: model.isShowingLive,
                                    sessionID: session.id,
@@ -525,7 +556,7 @@ struct RelayWindow: View {
         }
         .overlay(alignment: .topTrailing) {
             if let toast = model.toast {
-                CopyFeedbackBadge(title: toast)
+                CopyFeedbackBadge(title: toast.text, systemImage: toast.systemImage)
                     .accessibilityIdentifier("relay.transcriptToast")
                     .padding(16)
                     .transition(reduceMotion ? .identity : .opacity)
@@ -615,11 +646,12 @@ enum TranscriptPresentation {
 /// without reserving space in the transcript or intercepting text selection.
 private struct CopyFeedbackBadge: View {
     let title: String
+    var systemImage = "checkmark"
     var width: CGFloat?
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: "checkmark")
+            Image(systemName: systemImage)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
             Text(title)
@@ -668,7 +700,7 @@ private struct AudioSourcesEditor: View {
             VStack(alignment: .leading, spacing: 13) {
                 ForEach(TranscriptSource.allCases, id: \.self) { source in
                     Toggle(isOn: sourceBinding(source)) {
-                        Label(source.displayName, systemImage: source.systemImage)
+                        Label(source.selectionLabel, systemImage: source.systemImage)
                     }
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier("relay.editSource.\(source.rawValue)")

@@ -96,15 +96,46 @@ struct TranscriptTests {
         #expect(transcript.segments.allSatisfy { $0.isFinal })
     }
 
-    @Test("Plain text includes every source and full text in chronological order")
-    func exportsCompletePlainText() {
-        let session = session(segments: [
+    @Test("Switching to either single source preserves attribution for previously recorded dialogue")
+    func mixedSpeechKeepsAttribution() {
+        var session = session(segments: [
             TranscriptSegment(source: .systemAudio, text: "A remote reply.", timestamp: 12),
             TranscriptSegment(source: .microphone, text: "A local question?", timestamp: 2)
         ])
-        #expect(session.plainText == "Microphone · 00:02\nA local question?\n\nSystem audio · 00:12\nA remote reply.")
-        #expect(session.markdown.contains("# Planning"))
-        #expect(session.markdown.contains("**System audio · 00:12**\n\nA remote reply."))
+        let date = session.startedAt.formatted(date: .long, time: .shortened)
+        let selections: [Set<TranscriptSource>] = [[.microphone, .systemAudio], [.microphone], [.systemAudio]]
+        for selection in selections {
+            session.sources = selection
+            #expect(session.plainText == "Me · 00:02\nA local question?\n\nThem · 00:12\nA remote reply.")
+            #expect(session.markdown == "# Planning\n\n\(date)\n\n**Me · 00:02**\n\nA local question?\n\n**Them · 00:12**\n\nA remote reply.\n")
+        }
+    }
+
+    @Test("Turning on a silent second input labels existing speech and live words in both export formats",
+          arguments: TranscriptSource.allCases)
+    func exportsSingleSource(source: TranscriptSource) {
+        let silentSource: TranscriptSource = source == .microphone ? .systemAudio : .microphone
+        let first = TranscriptSegment(source: source, text: "Opening words.", timestamp: 6)
+        let live = TranscriptSegment(source: source, text: "Still speaking", isFinal: false, timestamp: 8)
+        let blank = TranscriptSegment(source: silentSource, text: " \n ", timestamp: 3)
+        var item = session(segments: [live, blank, first])
+        item.sources = [source]
+        #expect(item.plainText == "00:06\nOpening words.\n\nLive\nStill speaking")
+        let date = item.startedAt.formatted(date: .long, time: .shortened)
+        #expect(item.markdown == "# Planning\n\n\(date)\n\n**00:06**\n\nOpening words.\n\n**Live**\n\nStill speaking\n")
+        #expect(first.metadataLabel == "\(source.transcriptLabel) · 00:06")
+        #expect(live.metadataLabel == "\(source.transcriptLabel) · Live")
+
+        item.sources.insert(silentSource)
+        let label = source.transcriptLabel
+        #expect(item.plainText == "\(label) · 00:06\nOpening words.\n\n\(label) · Live\nStill speaking")
+        #expect(item.markdown == "# Planning\n\n\(date)\n\n**\(label) · 00:06**\n\nOpening words.\n\n**\(label) · Live**\n\nStill speaking\n")
+
+        item.sources = [silentSource]
+        #expect(item.plainText == "00:06\nOpening words.\n\nLive\nStill speaking")
+        item.segments.append(TranscriptSegment(source: silentSource, text: "An answer", isFinal: false, timestamp: 9))
+        #expect(item.plainText == "\(label) · 00:06\nOpening words.\n\n\(label) · Live\nStill speaking\n\n\(silentSource.transcriptLabel) · Live\nAn answer")
+        #expect(item.markdown.contains("**\(silentSource.transcriptLabel) · Live**\n\nAn answer"))
     }
 
     @Test("Time labels support long sessions without wrapping at one hour")
@@ -259,12 +290,12 @@ struct TranscriptTests {
         let pending = TranscriptSegment(source: .microphone, text: "Live words.", isFinal: false, timestamp: 0)
         #expect(!pending.timingIsConfirmed)
         #expect(pending.timeLabel == "Live")
-        #expect(pending.metadataLabel == "Microphone · Live")
+        #expect(pending.metadataLabel == "Me · Live")
         let unknown = TranscriptSegment(source: .microphone, text: "Preserved words.", timestamp: 7,
                                         timingIsConfirmed: false)
         #expect(unknown.timeLabel.isEmpty)
-        #expect(unknown.metadataLabel == "Microphone")
-        #expect(TranscriptSegment(source: .systemAudio, text: "Confirmed.", timestamp: 165).metadataLabel == "System audio · 02:45")
+        #expect(unknown.metadataLabel == "Me")
+        #expect(TranscriptSegment(source: .systemAudio, text: "Confirmed.", timestamp: 165).metadataLabel == "Them · 02:45")
     }
 
     @Test("Zero and old partial timestamps never reorder live arrivals ahead of finalized words")
@@ -292,10 +323,12 @@ struct TranscriptTests {
         let phrase = transcript.segments[0]
         #expect(phrase.isFinal && !phrase.timingIsConfirmed)
         #expect(phrase.timeLabel.isEmpty)
-        let item = session(segments: transcript.segments)
-        #expect(item.plainText == "Microphone\nKeep these words.")
-        #expect(item.markdown.contains("**Microphone**\n\nKeep these words."))
-        #expect(!item.markdown.contains("Microphone ·"))
+        var item = session(segments: transcript.segments)
+        item.sources = [.microphone]
+        #expect(item.plainText == "Keep these words.")
+        let date = item.startedAt.formatted(date: .long, time: .shortened)
+        #expect(item.markdown == "# Planning\n\n\(date)\n\nKeep these words.\n")
+        #expect(phrase.metadataLabel == "Me")
     }
 
     @Test("Only an identical untimed final can acquire authoritative timing once")
@@ -318,7 +351,7 @@ struct TranscriptTests {
             isFinal: true, timestamp: 165, timingIsConfirmed: true))
         #expect(confirmedUpgrade)
         #expect(transcript.segments.last?.id == id)
-        #expect(transcript.segments.last?.metadataLabel == "Microphone · 02:45")
+        #expect(transcript.segments.last?.metadataLabel == "Me · 02:45")
         let changedConfirmedTime = transcript.apply(TranscriptUpdate(segmentID: id, source: .microphone, text: phrase.text,
             isFinal: true, timestamp: 200, timingIsConfirmed: true))
         #expect(!changedConfirmedTime)

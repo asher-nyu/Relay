@@ -22,23 +22,23 @@ struct RelayModelTests {
         #expect(reopened.autoCopySelection && reopened.reducesSpeakerEcho)
     }
 
-    @Test("Copy and export become available only for a completed nonempty transcript")
-    func completedTranscriptAvailability() throws {
+    @Test("Any selected transcript can be copied, while export requires a completed nonempty transcript")
+    func copyAndExportAvailability() throws {
         let fixture = try ModelFixture()
         defer { fixture.cleanUp() }
         let model = RelayModel(directory: fixture.directory, defaults: fixture.defaults, automaticallyLoad: false, permissions: .testing())
-        #expect(!model.canExport)
+        #expect(!model.canCopyTranscript && !model.canExport)
         var item = fixture.session()
         item.endedAt = nil
         model.sessions = [item]
         model.selectedID = item.id
-        #expect(!model.canExport)
+        #expect(model.canCopyTranscript && !model.canExport)
         item.endedAt = item.startedAt.addingTimeInterval(20)
         model.sessions = [item]
-        #expect(model.canExport)
+        #expect(model.canCopyTranscript && model.canExport)
         item.segments = []
         model.sessions = [item]
-        #expect(!model.canExport)
+        #expect(model.canCopyTranscript && !model.canExport)
     }
 
     @Test("Search finds both session titles and recognized text")

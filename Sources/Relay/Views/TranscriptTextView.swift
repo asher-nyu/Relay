@@ -10,10 +10,34 @@ extension NSAttributedString.Key {
     static let relayTranscriptSegmentID = NSAttributedString.Key("RelayTranscriptSegmentID")
 }
 
+/// The same locale-aware, case- and diacritic-insensitive matching used by
+/// the library search, with UTF-16 ranges for AppKit's text layout.
+enum TranscriptSearch {
+    static let backgroundColor = NSColor.findHighlightColor
+    static let foregroundColor = NSColor.black
+
+    static func matchRanges(in text: String, query: String) -> [NSRange] {
+        guard !query.isEmpty else { return [] }
+        let string = text as NSString
+        var remaining = NSRange(location: 0, length: string.length)
+        var matches: [NSRange] = []
+        while remaining.length > 0 {
+            let match = string.range(of: query, options: [.caseInsensitive, .diacriticInsensitive],
+                                     range: remaining, locale: .current)
+            guard match.location != NSNotFound, match.length > 0 else { break }
+            matches.append(match)
+            let end = NSMaxRange(match)
+            remaining = NSRange(location: end, length: string.length - end)
+        }
+        return matches
+    }
+}
+
 /// A native transcript surface. Selection is copied as it changes, including
 /// inside AppKit's mouse-tracking loop, rather than waiting for mouse-up.
 struct TranscriptTextView: NSViewRepresentable {
     var attributedText: NSAttributedString
+    var searchQuery = ""
     var autoCopySelection = true
     var followsTail = true
     var sessionID: UUID? = nil
@@ -59,7 +83,7 @@ struct TranscriptTextView: NSViewRepresentable {
         textView.autoCopySelection = autoCopySelection
         textView.onSelectionStarted = onSelectionStarted
         textView.onSelectionCopied = onSelectionCopied
-        textView.applyTranscript(attributedText, followsTail: followsTail, sessionID: sessionID)
+        textView.applyTranscript(attributedText, followsTail: followsTail, sessionID: sessionID, searchQuery: searchQuery)
         return containerView
     }
 
@@ -69,7 +93,7 @@ struct TranscriptTextView: NSViewRepresentable {
         textView.autoCopySelection = autoCopySelection
         textView.onSelectionStarted = onSelectionStarted
         textView.onSelectionCopied = onSelectionCopied
-        textView.applyTranscript(attributedText, followsTail: followsTail, sessionID: sessionID)
+        textView.applyTranscript(attributedText, followsTail: followsTail, sessionID: sessionID, searchQuery: searchQuery)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -216,6 +240,9 @@ final class RelayTranscriptTextView: NSTextView {
     private var followsTranscriptTail = false
     private(set) var isFollowingLatest = true
     private var displayedSessionID: UUID?
+    private var presentedContent: NSAttributedString?
+    private var highlightedQuery = ""
+    private var highlightedRanges: [NSRange] = []
     private var tailScrollPending = false
     private var isAdjustingTranscriptLayout = false
     private var viewportLayoutDepth = 0
@@ -391,7 +418,8 @@ final class RelayTranscriptTextView: NSTextView {
         return true
     }
 
-    func applyTranscript(_ attributedText: NSAttributedString, followsTail: Bool, sessionID: UUID? = nil) {
+    func applyTranscript(_ attributedText: NSAttributedString, followsTail: Bool,
+                         sessionID: UUID? = nil, searchQuery: String = "") {
         let changedSession = sessionID != displayedSessionID
         let startedFollowing = followsTail && !followsTranscriptTail
         if changedSession || startedFollowing { isFollowingLatest = true }
@@ -399,7 +427,22 @@ final class RelayTranscriptTextView: NSTextView {
         followsTranscriptTail = followsTail
         if !followsTail { tailScrollPending = false }
         guard let storage = textStorage else { return }
-        guard !storage.isEqual(to: attributedText) else {
+        // NSTextStorage substitutes fallback fonts (for example for emoji). Compare
+        // presentation inputs so a search-only update never rewrites rendered text.
+        let textChanged = presentedContent?.isEqual(to: attributedText) != true
+        let refreshMatches = searchQuery != highlightedQuery || (textChanged && !searchQuery.isEmpty)
+        if refreshMatches {
+            // Remove the old ranges while they are still valid in the old document.
+            for range in highlightedRanges {
+                layoutManager?.removeTemporaryAttribute(.backgroundColor, forCharacterRange: range)
+                layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+            }
+            highlightedRanges.removeAll(keepingCapacity: true)
+        }
+        defer {
+            if refreshMatches { highlightMatches(for: searchQuery, in: storage) }
+        }
+        guard textChanged else {
             if shouldFollowTail, startedFollowing || changedSession { tailScrollPending = true }
             scrollToTranscriptTailIfNeeded()
             updateJumpToLatestVisibility()
@@ -416,6 +459,7 @@ final class RelayTranscriptTextView: NSTextView {
             scrollToTranscriptTailIfNeeded()
             updateJumpToLatestVisibility()
         }
+        presentedContent = NSAttributedString(attributedString: attributedText)
         storage.setAttributedString(attributedText)
         let restoredRanges = TranscriptSelectionPolicy.mapSelections(previousRanges, from: previousText, to: attributedText)
             .map { NSValue(range: $0) }
@@ -432,6 +476,28 @@ final class RelayTranscriptTextView: NSTextView {
             scrollView.contentView.scroll(to: scrollView.contentView.constrainBoundsRect(
                 NSRect(origin: origin, size: scrollView.contentView.bounds.size)).origin)
             scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+    }
+
+    /// Temporary layout attributes leave selections, copy, and follow position
+    /// alone when a query changes. Source labels and timestamps are outside the
+    /// spoken text searched by the library.
+    private func highlightMatches(for query: String, in storage: NSTextStorage) {
+        highlightedQuery = query
+        guard !query.isEmpty, let manager = layoutManager else { return }
+        let string = storage.string as NSString
+        let colors: [NSAttributedString.Key: Any] = [.backgroundColor: TranscriptSearch.backgroundColor,
+                                                     .foregroundColor: TranscriptSearch.foregroundColor]
+        storage.enumerateAttribute(.relayTranscriptMetadata, in: NSRange(location: 0, length: storage.length)) { marker, range, _ in
+            guard marker as? Bool != true else { return }
+            var phrase = string.substring(with: range)
+            // Presentation appends a separator to every spoken row except the last.
+            if NSMaxRange(range) < string.length, phrase.last == "\n" { phrase.removeLast() }
+            for match in TranscriptSearch.matchRanges(in: phrase, query: query) {
+                let absolute = NSRange(location: range.location + match.location, length: match.length)
+                manager.addTemporaryAttributes(colors, forCharacterRange: absolute)
+                self.highlightedRanges.append(absolute)
+            }
         }
     }
 

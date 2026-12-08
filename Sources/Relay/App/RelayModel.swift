@@ -34,6 +34,11 @@ struct RelayNotice: Identifiable {
     let message: String
 }
 
+struct RelayToast {
+    let text: String
+    let systemImage: String
+}
+
 struct NewSessionPrompt: Identifiable, Equatable {
     let id = UUID()
     let activeID: UUID
@@ -73,7 +78,7 @@ final class RelayModel {
     var sources: Set<TranscriptSource> = [.systemAudio, .microphone]
     var supportedLanguages: [Locale] = [Locale(identifier: "en-US")]
     var notice: RelayNotice?
-    var toast: String?
+    var toast: RelayToast?
     var search = ""
     /// Remembered only for the next new conversation. Existing files carry
     /// their own language and never read this preference when resuming.
@@ -224,6 +229,8 @@ final class RelayModel {
     var canToggleRecording: Bool {
         canPauseSelectedSession || canResumeSelectedSession || (selectedSession == nil && canStartNewSession && !sources.isEmpty)
     }
+    var canCopyTranscript: Bool { selectedSession != nil }
+
     var canExport: Bool {
         guard let session = selectedSession else { return false }
         return session.endedAt != nil && !session.segments.isEmpty
@@ -429,7 +436,7 @@ final class RelayModel {
               let selected = selectedSession else { return false }
         guard !requested.isEmpty else {
             notice = RelayNotice(title: "Choose an audio source",
-                message: "Keep System audio or Microphone selected for this transcript.")
+                message: "Keep at least one audio source selected for this transcript.")
             return false
         }
         if selected.sources == requested, !dirtyIDs.contains(id) { return true }
@@ -916,9 +923,21 @@ final class RelayModel {
     }
 
     func copyTranscript() {
-        guard canExport, let session = selectedSession else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(session.plainText, forType: .string)
+        copyTranscript(to: .general)
+    }
+
+    func copyTranscript(to pasteboard: NSPasteboard) {
+        guard let session = selectedSession else { return }
+        let text = session.plainText
+        guard !text.isEmpty else {
+            showToast("No words to copy yet", systemImage: "info.circle")
+            return
+        }
+        pasteboard.clearContents()
+        guard pasteboard.setString(text, forType: .string) else {
+            showToast("Couldn’t copy transcript", systemImage: "exclamationmark.circle")
+            return
+        }
         showToast("Transcript copied")
     }
 
@@ -1114,9 +1133,9 @@ final class RelayModel {
         }
     }
 
-    private func showToast(_ text: String) {
+    private func showToast(_ text: String, systemImage: String = "checkmark") {
         toastTask?.cancel()
-        toast = text
+        toast = RelayToast(text: text, systemImage: systemImage)
         toastTask = Task {
             do { try await Task.sleep(for: .seconds(2.5)); toast = nil }
             catch { }
