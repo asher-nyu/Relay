@@ -25,6 +25,42 @@ struct SessionStoreTests {
         #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
     }
 
+    @Test("Document artwork survives saves and renames and respects existing transcript identity")
+    func preservesCreatorArtwork() throws {
+        let store = makeStore()
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        var item = session()
+        let created = try store.save(item)
+        func artwork(at url: URL) throws -> Data {
+            try Data(contentsOf: url.appendingPathComponent("..namedfork/rsrc"))
+        }
+        let originalArtwork = try artwork(at: created)
+        // Compare the icon data, excluding the resource map's bookkeeping bytes.
+        let header = try #require(originalArtwork.range(of: Data("icns".utf8)))
+        let iconLength = originalArtwork[header.upperBound ..< header.upperBound + 4].reduce(0) {
+            $0 * 256 + Int($1)
+        }
+        let icon = originalArtwork[header.lowerBound ..< header.lowerBound + iconLength]
+
+        item.recordedDuration = 24
+        try store.save(item, at: created)
+        let renamed = try store.rename(at: created, to: "Renamed session")
+        #expect(try artwork(at: renamed).range(of: icon) != nil)
+        #expect(try store.read(at: renamed).recordedDuration == 24)
+
+        // A data-only transcript models an existing unbadged production file.
+        let existing = store.directory.appendingPathComponent("Existing transcript.relay")
+        try Data(contentsOf: renamed).write(to: existing)
+        _ = try store.read(at: existing)
+        #expect((try? artwork(at: existing)) == nil)
+        try store.save(item, at: existing)
+        #if DEBUG
+        #expect((try? artwork(at: existing)) == nil)
+        #else
+        #expect(try artwork(at: existing).range(of: icon) != nil)
+        #endif
+    }
+
     @Test("Saving a revision replaces its session without duplicating history")
     func replacesOnlySavedSession() throws {
         let store = makeStore()

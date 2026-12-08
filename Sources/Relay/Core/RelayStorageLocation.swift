@@ -22,7 +22,7 @@ struct RelayStorageLocation: Sendable {
     static func resolve() async throws -> RelayStorageLocation {
         try await Task.detached(priority: .utility) {
             let manager = FileManager.default
-            let cloud = manager.url(forUbiquityContainerIdentifier: "iCloud.com.asherbloom.Relay")
+            let cloud = manager.url(forUbiquityContainerIdentifier: nil)
             let directory = cloud?.appendingPathComponent("Documents", isDirectory: true) ?? localDirectory
             try manager.createDirectory(at: directory, withIntermediateDirectories: true)
             return RelayStorageLocation(directory: directory, usesICloud: cloud != nil)

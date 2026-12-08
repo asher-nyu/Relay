@@ -59,9 +59,11 @@ git clone git@github.com:asher-nyu/Relay.git .
 
 Open `Relay.xcodeproj` in Xcode. The project contains the Mac app, Swift Testing unit tests, and XCTest interface tests. Development uses Xcode 27.1 and Swift 6; the application targets macOS 26 or later and requires a Mac supported by Apple's on-device SpeechTranscriber.
 
-The App Store icon lives in `Design/Relay.icon`. The beta icon in `Design/RelayBeta.icon` uses the same layered speech bubbles with an indigo background and a periwinkle front bubble. Both are editable in Icon Composer. Transcript documents use the original artwork.
+The App Store icon lives in `Design/Relay.icon`. The beta icon in `Design/RelayBeta.icon` uses the same layered speech bubbles with an indigo background and a periwinkle front bubble. Both are editable in Icon Composer. New transcripts carry a folded-page Finder icon labeled RELAY, with teal speech bubbles for the App Store build and indigo speech bubbles for the beta. The document artwork uses the same macOS page layout at standard and Retina sizes. The compiled icons are `Resources/RelayDocument.icns` and `Resources/RelayBetaDocument.icns`.
 
-Use the Debug configuration for local development. It builds **Relay Beta.app** with the bundle identifier `com.asherbloom.Relay.local`. For regular use, keep it in `~/Applications/Relay Beta.app` and select **Relay Beta** when granting microphone and system audio permissions. Debug uses the same iCloud Relay document container and needs a development provisioning profile that authorizes it. The Release configuration produces **Relay.app** for App Store distribution.
+Use the Debug configuration for local development. It builds **Relay Beta.app** with the bundle identifier `com.asherbloom.Relay.local`. For regular use, keep it in `~/Applications/Relay Beta.app` and select **Relay Beta** when granting microphone and system audio permissions. Debug stores new transcripts in **iCloud Drive → Relay Beta** and requires a development provisioning profile for `iCloud.com.asherbloom.Relay.local`. The App Store app stores its transcripts in **iCloud Drive → Relay**. The Release configuration produces **Relay.app** for App Store distribution.
+
+When cleaning up after testing or an App Review submission, quit and remove the local **Relay Beta** app copies. Open **iCloud Drive** in Finder and inspect **Relay Beta**. If it is empty or contains only confirmed test transcripts, move the entire **Relay Beta** folder to Trash. Preserve any personal or unidentified files unless the user explicitly authorizes their deletion. Reopen iCloud Drive and verify **Relay Beta** is absent and the production **Relay** folder is still present.
 
 Build and test the local configuration with these commands.
 

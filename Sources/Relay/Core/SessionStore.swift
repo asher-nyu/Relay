@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 struct SessionLoadIssue: Identifiable, Sendable {
     let fileURL: URL
@@ -33,6 +33,9 @@ enum SessionStoreError: LocalizedError {
 /// iCloud Drive and retain readable names; the stable UUID lives inside the file.
 struct SessionStore: Sendable {
     let directory: URL
+    // Finder icon creation and metadata-preserving replacements both use the
+    // process-wide Resource Manager. Different libraries can save concurrently.
+    private static let finderMetadataLock = NSLock()
     private static let formatVersion = 1
     private static let maximumFileSize = 32 * 1024 * 1024
     private struct Envelope: Codable { let version: Int; let session: TranscriptSession }
@@ -95,8 +98,26 @@ struct SessionStore: Sendable {
                 }
                 var snapshot = Self.merging(session, with: previous)
                 snapshot.title = file.deletingPathExtension().lastPathComponent
-                try Self.encoded(snapshot).write(to: file, options: .atomic)
-                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+                // Replacing the data fork alone discards Finder's custom icon.
+                // A metadata-preserving replacement also keeps user-assigned icons.
+                let manager = FileManager.default
+                let temporaryDirectory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                          appropriateFor: file, create: true)
+                defer { try? manager.removeItem(at: temporaryDirectory) }
+                let replacement = temporaryDirectory.appendingPathComponent(file.lastPathComponent)
+                try Self.write(snapshot, to: replacement)
+                try Self.finderMetadataLock.withLock {
+                    _ = try manager.replaceItemAt(file, withItemAt: replacement)
+                    #if !DEBUG
+                    // On a real save, older data-only transcripts acquire the production
+                    // page. Leave any existing Finder artwork or other resources intact.
+                    let hasNoResources = file.withUnsafeFileSystemRepresentation { path in
+                        getxattr(path, "com.apple.ResourceFork", nil, 0, 0, 0) == -1 && errno == ENOATTR
+                    }
+                    if hasNoResources { Self.attachDocumentIcon(to: file) }
+                    #endif
+                }
+                try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
                 return file
             }
         }
@@ -117,8 +138,8 @@ struct SessionStore: Sendable {
                     // document or overwriting a file created by another process.
                     let staging = directory.appendingPathComponent(".relay-write-" + UUID().uuidString)
                     defer { try? FileManager.default.removeItem(at: staging) }
-                    try Self.encoded(snapshot).write(to: staging, options: .atomic)
-                    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staging.path)
+                    try Self.write(snapshot, to: staging)
+                    Self.finderMetadataLock.withLock { Self.attachDocumentIcon(to: staging) }
                     try FileManager.default.moveItem(at: staging, to: file)
                     return file
                 }
@@ -203,6 +224,24 @@ struct SessionStore: Sendable {
         guard envelope.version == formatVersion else { throw SessionStoreError.unsupportedVersion(envelope.version) }
         try validate(envelope.session)
         return envelope.session
+    }
+
+    // The file-specific icon also takes precedence when Finder displays JSON thumbnails.
+    // Call under finderMetadataLock, alongside metadata-preserving replacements.
+    private static func attachDocumentIcon(to file: URL) {
+        #if DEBUG
+        let name = "RelayBetaDocument"
+        #else
+        let name = "RelayDocument"
+        #endif
+        guard let url = Bundle.main.url(forResource: name, withExtension: "icns"),
+              let artwork = NSImage(contentsOf: url) else { return }
+        NSWorkspace.shared.setIcon(artwork, forFile: file.path, options: [])
+    }
+
+    private static func write(_ session: TranscriptSession, to staging: URL) throws {
+        try encoded(session).write(to: staging, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staging.path)
     }
 
     private static func encoded(_ session: TranscriptSession) throws -> Data {

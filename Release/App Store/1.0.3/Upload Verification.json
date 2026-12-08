@@ -1,0 +1,22 @@
+{
+  "version": "1.0.3",
+  "build": "4",
+  "appBundleIdentifier": "com.asherbloom.Relay",
+  "architecture": "arm64",
+  "minimumMacOS": "26.0",
+  "archiveSignatureVerified": true,
+  "sandboxed": true,
+  "productionICloudContainer": "iCloud.com.asherbloom.Relay",
+  "appIcon": "Relay",
+  "documentIcon": "RelayDocument.icns",
+  "documentIconSHA256": "254b7c444a39a9205a9afb5c09e65edc5985e29fcb1b78adcb75692fb75e8f1f",
+  "verifiedAt": "2026-12-08T12:02:15.631498-05:00",
+  "distributionSignatureValid": true,
+  "distributionAuthority": "Apple Distribution: Asher  Bloom (Q5VAMXPYZN)",
+  "distributionEnvironment": "Production",
+  "debuggerEntitlement": false,
+  "packageSHA256": "cf1396e93757367d510a5d8a6e6ff376273c11d647e6718564704f5cb0539aff",
+  "archiveSHA256": "6961152ee8dd8bdf4f76360ab685a85934602fa0b71c57a4dbcfe9fe65fdb494",
+  "archivePath": "/Users/asherbloom/Library/Developer/Xcode/Archives/2026-12-08/Relay 1.0.3 (4).xcarchive.zip",
+  "uploadedToAppStoreConnect": true
+}

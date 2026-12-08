@@ -367,7 +367,7 @@ struct RelayWindow: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help("Show the Relay folder in Finder")
+                .help("Show the transcript folder in Finder")
                 Spacer()
             }
             .padding(14)

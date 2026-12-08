@@ -34,10 +34,10 @@
 	<string>Copyright © 2026 Asher Bloom. All rights reserved.</string>
 	<key>NSUbiquitousContainers</key>
 	<dict>
-		<key>iCloud.com.asherbloom.Relay</key>
+		<key>RELAY_ICLOUD_CONTAINER</key>
 		<dict>
 			<key>NSUbiquitousContainerName</key>
-			<string>Relay</string>
+			<string>$(PRODUCT_NAME)</string>
 			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
 			<true/>
 			<key>NSUbiquitousContainerSupportedFolderLevels</key>
@@ -58,7 +58,7 @@
 				<string>com.asherbloom.relay.transcript</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>Relay.icns</string>
+			<string>$(RELAY_DOCUMENT_ICON_FILE)</string>
 		</dict>
 	</array>
 	<key>UTExportedTypeDeclarations</key>

@@ -1,0 +1,105 @@
+{
+  "checkedAt": "2026-12-08T11:35:36.701107-05:00",
+  "platform": "macOS",
+  "appStoreVersion": "1.0.2",
+  "build": "3",
+  "procedure": [
+    "Removed the App Store app and the entire original iCloud folder, redownloaded the app, and created and paused a system-audio-only transcript.",
+    "Created and paused a separate system-audio-only transcript in Relay Beta. Verified the production transcript checksum stayed unchanged.",
+    "Removed the beta and test documents, then removed and redownloaded only the App Store app while preserving the recreated iCloud folder."
+  ],
+  "checkpoints": {
+    "baseline": {
+      "time": "2026-12-08T11:30:50.868691-05:00",
+      "finderBadge": "Relay badge",
+      "containerInode": 15300573,
+      "documentsInode": 15300617,
+      "productionItems": 0,
+      "betaItems": null,
+      "folderOwners": {
+        "iCloud~com~asherbloom~Relay": "com.asherbloom.Relay"
+      }
+    },
+    "clean-redownload-document": {
+      "time": "2026-12-08T11:32:33.213418-05:00",
+      "finderBadge": "Relay badge",
+      "containerInode": 25921013,
+      "documentsInode": 25921147,
+      "productionItems": 1,
+      "betaItems": null,
+      "folderOwners": {
+        "iCloud~com~asherbloom~Relay": "com.asherbloom.Relay"
+      }
+    },
+    "beta-document-open": {
+      "time": "2026-12-08T11:34:04.390420-05:00",
+      "finderBadge": "Relay badge",
+      "containerInode": 25921013,
+      "documentsInode": 25921147,
+      "productionItems": 1,
+      "betaItems": 1,
+      "folderOwners": {
+        "iCloud~com~asherbloom~Relay": "com.asherbloom.Relay",
+        "iCloud~com~asherbloom~Relay~local": "com.asherbloom.Relay.local"
+      }
+    },
+    "beta-removed": {
+      "time": "2026-12-08T11:34:33.108099-05:00",
+      "finderBadge": "Relay badge",
+      "containerInode": 25921013,
+      "documentsInode": 25921147,
+      "productionItems": 1,
+      "betaItems": 1,
+      "folderOwners": {
+        "iCloud~com~asherbloom~Relay": "com.asherbloom.Relay",
+        "iCloud~com~asherbloom~Relay~local": "com.asherbloom.Relay.local"
+      }
+    },
+    "empty-before-second-redownload": {
+      "time": "2026-12-08T11:34:43.827180-05:00",
+      "finderBadge": "Relay badge",
+      "containerInode": 25921013,
+      "documentsInode": 25921147,
+      "productionItems": 0,
+      "betaItems": null,
+      "folderOwners": {
+        "iCloud~com~asherbloom~Relay": "com.asherbloom.Relay",
+        "iCloud~com~asherbloom~Relay~local": null
+      }
+    },
+    "final-app-only-redownload": {
+      "time": "2026-12-08T11:35:36.701107-05:00",
+      "finderBadge": "Relay badge",
+      "containerInode": 25921013,
+      "documentsInode": 25921147,
+      "productionItems": 0,
+      "betaItems": 0,
+      "folderOwners": {
+        "iCloud~com~asherbloom~Relay": "com.asherbloom.Relay",
+        "iCloud~com~asherbloom~Relay~local": "com.asherbloom.Relay.local"
+      }
+    }
+  },
+  "finalApp": {
+    "inode": 25926199,
+    "shortVersion": "1.0.2",
+    "build": "3",
+    "bundleID": "com.asherbloom.Relay",
+    "executableSHA256": "3e59391e74f21cb62c38fd9faa92fd57dab7dca0b8167daf41f749f73ee94f0b",
+    "receiptSHA256": "8c7378b263cac5d39ffe02443565ba1b3543d503afaf86a9553f9604b72fbe3e",
+    "codeSignatureValid": true,
+    "authority": [
+      "Authority=Apple Mac OS Application Signing",
+      "Authority=Apple Worldwide Developer Relations Certification Authority",
+      "Authority=Apple Root CA"
+    ]
+  },
+  "registeredApps": {
+    "com.asherbloom.Relay": [
+      "/Applications/Relay.app"
+    ],
+    "com.asherbloom.Relay.local": [],
+    "com.asherbloom.RelayUITests.xctrunner": []
+  },
+  "finderScreenshot": "Relay Folder Badge After Reinstalls.png"
+}
