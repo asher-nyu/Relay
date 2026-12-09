@@ -120,6 +120,138 @@ struct NativeDocumentTests {
         #expect(restored.sessions.first?.segments[0].text == "Updated in its chosen folder.")
     }
 
+    @Test("Two invalid recent locations are removed once, while local and external transcripts reopen")
+    func repairsInvalidRecentLocations() async throws {
+        let root = fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaultFolder = root.appendingPathComponent("Default")
+        let externalFolder = root.appendingPathComponent("External")
+        let index = root.appendingPathComponent("Recent Documents.json")
+        let local = session(title: "Local notes")
+        let external = session(title: "External notes")
+        _ = try SessionStore(directory: defaultFolder).save(local)
+        let externalURL = try SessionStore(directory: externalFolder).save(external)
+        let externalBookmark = try externalURL.bookmarkData(options: .withSecurityScope)
+        let entries = [UUID().uuidString: Data([0xff, 0x00]), UUID().uuidString: Data(),
+                       external.id.uuidString: externalBookmark]
+        try JSONEncoder().encode(entries).write(to: index)
+
+        for _ in 0..<2 {
+            let library = SessionLibrary(directory: defaultFolder, bookmarksURL: index)
+            let result = try await library.load()
+            #expect(result.issues.isEmpty)
+            #expect(Set(result.sessions.map(\.id)) == [local.id, external.id])
+            let saved = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: index))
+            #expect(Set(saved.keys) == [external.id.uuidString])
+        }
+    }
+
+    @Test("Unusable security scopes distinguish deleted local targets from files that can be reopened")
+    func handlesUnusableSecurityScopes() async throws {
+        let root = fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaultFolder = root.appendingPathComponent("Default")
+        let externalStore = SessionStore(directory: root.appendingPathComponent("External"))
+        let live = session(title: "Still available")
+        let removed = session(title: "Discarded external document")
+        let liveURL = try externalStore.save(live)
+        let removedURL = try externalStore.save(removed)
+        // Ordinary bookmarks can be resolved without scope, but can't grant sandbox access.
+        let retainedBookmark = try liveURL.bookmarkData(options: .minimalBookmark)
+        let entries = try [live.id.uuidString: retainedBookmark,
+                           removed.id.uuidString: removedURL.bookmarkData(options: .minimalBookmark)]
+        let index = root.appendingPathComponent("Recent Documents.json")
+        try JSONEncoder().encode(entries).write(to: index)
+        try FileManager.default.removeItem(at: removedURL)
+
+        let library = SessionLibrary(directory: defaultFolder, bookmarksURL: index)
+        let result = try await library.load()
+        #expect(result.issues.isEmpty)
+        #expect(result.sessions.isEmpty)
+        let retained = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: index))
+        #expect(retained == [live.id.uuidString: retainedBookmark])
+
+        // Explicitly reopening the live file supplies fresh scoped access for the next launch.
+        _ = try await library.open(at: liveURL)
+        let next = SessionLibrary(directory: defaultFolder, bookmarksURL: index)
+        let relaunched = try await next.load()
+        #expect(relaunched.issues.isEmpty)
+        #expect(relaunched.sessions.map(\.id) == [live.id])
+    }
+
+    @Test("Recent locations in Trash are forgotten, but unavailable locations can be retried")
+    func distinguishesTrashFromUnavailableFiles() async throws {
+        let root = fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let trash = root.appendingPathComponent(".Trash")
+        let offline = root.appendingPathComponent("External")
+        let trashed = session(title: "Discarded notes")
+        let unavailable = session(title: "Unavailable notes")
+        let trashedURL = try SessionStore(directory: trash).save(trashed)
+        let unavailableURL = try SessionStore(directory: offline).save(unavailable)
+        let unavailableBookmark = try unavailableURL.bookmarkData(options: .withSecurityScope)
+        let originalData = try Data(contentsOf: unavailableURL)
+        let entries = try [trashed.id.uuidString: trashedURL.bookmarkData(options: .withSecurityScope),
+                           unavailable.id.uuidString: unavailableBookmark]
+        let index = root.appendingPathComponent("Recent Documents.json")
+        try JSONEncoder().encode(entries).write(to: index)
+        try FileManager.default.removeItem(at: unavailableURL)
+
+        let library = SessionLibrary(directory: root.appendingPathComponent("Default"), bookmarksURL: index)
+        let result = try await library.load()
+        #expect(result.sessions.isEmpty)
+        #expect(result.issues.isEmpty)
+        let retained = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: index))
+        #expect(retained == [unavailable.id.uuidString: unavailableBookmark])
+        #expect(FileManager.default.fileExists(atPath: trashedURL.path))
+
+        try originalData.write(to: unavailableURL)
+        let reopened = SessionLibrary(directory: root.appendingPathComponent("Default"), bookmarksURL: index)
+        let restored = try await reopened.load()
+        #expect(restored.issues.isEmpty)
+        #expect(restored.sessions.map(\.id) == [unavailable.id])
+    }
+
+    @Test("A recent file with a different transcript identifier is never registered under either identifier")
+    func validatesIdentifierBeforeRegistering() async throws {
+        let root = fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let external = session(title: "Replacement notes")
+        let externalURL = try SessionStore(directory: root.appendingPathComponent("External")).save(external)
+        let originalBytes = try Data(contentsOf: externalURL)
+        let previousID = UUID()
+        let entries = try [previousID.uuidString: externalURL.bookmarkData(options: .withSecurityScope)]
+        let index = root.appendingPathComponent("Recent Documents.json")
+        try JSONEncoder().encode(entries).write(to: index)
+
+        let library = SessionLibrary(directory: root.appendingPathComponent("Default"), bookmarksURL: index)
+        let result = try await library.load()
+        #expect(result.sessions.isEmpty)
+        #expect(await library.documentURL(for: previousID) == nil)
+        #expect(await library.documentURL(for: external.id) == nil)
+        #expect(try Data(contentsOf: externalURL) == originalBytes)
+    }
+
+    @Test("A readable recent location with a damaged transcript is reported and its content is kept")
+    func reportsDamagedExternalTranscript() async throws {
+        let root = fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let external = session(title: "Damaged notes")
+        let location = try SessionStore(directory: root.appendingPathComponent("External")).save(external)
+        let damaged = Data("Incomplete document".utf8)
+        try damaged.write(to: location)
+        let entries = try [external.id.uuidString: location.bookmarkData(options: .withSecurityScope)]
+        let index = root.appendingPathComponent("Recent Documents.json")
+        try JSONEncoder().encode(entries).write(to: index)
+
+        let library = SessionLibrary(directory: root.appendingPathComponent("Default"), bookmarksURL: index)
+        let result = try await library.load()
+        #expect(result.sessions.isEmpty)
+        let issue = try #require(result.issues.first)
+        #expect(issue.fileURL.standardizedFileURL.resolvingSymlinksInPath() == location.standardizedFileURL.resolvingSymlinksInPath())
+        #expect(try Data(contentsOf: location) == damaged)
+    }
+
     @Test("A file arriving in the default folder is discovered without reopening the library")
     func discoversArrivingFile() async throws {
         let directory = fixtureDirectory()

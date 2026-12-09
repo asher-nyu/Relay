@@ -45,7 +45,8 @@ actor SessionLibrary {
         observeDefaultDirectory()
         var sessions: [TranscriptSession] = []
         var issues: [SessionLoadIssue] = []
-        for url in try store.documentURLs() {
+        let defaultDocuments = try store.documentURLs()
+        for url in defaultDocuments {
             do {
                 let item = try store.read(at: url)
                 if let existing = documentURL(for: item.id),
@@ -60,29 +61,80 @@ actor SessionLibrary {
             do { bookmarks = try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: bookmarksURL)) }
             catch { issues.append(SessionLoadIssue(fileURL: bookmarksURL, message: "Some recent document locations couldn’t be restored. The location file has been kept.")) }
         }
-        for (id, data) in bookmarks {
+        let defaultPaths = Set(defaultDocuments.map { $0.standardizedFileURL.resolvingSymlinksInPath() })
+        var obsolete = Set<String>()
+        for (key, data) in bookmarks {
+            guard let expectedID = UUID(uuidString: key) else { obsolete.insert(key); continue }
+            var stale = false
+            let url: URL
             do {
-                var stale = false
-                let url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI],
-                                  relativeTo: nil, bookmarkDataIsStale: &stale)
-                guard !Self.isInTrash(url), FileManager.default.fileExists(atPath: url.path) else { continue }
-                if locations.values.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) { continue }
-                let item = try open(at: url, remember: stale)
-                guard item.id.uuidString == id else { throw SessionStoreError.invalidDocument("A recent transcript's identifier has changed.") }
+                url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                              relativeTo: nil, bookmarkDataIsStale: &stale)
+            } catch {
+                // A remembered location is optional. A disconnected volume, locked
+                // keychain, or unavailable file provider can recover on a later launch.
+                if (error as? CocoaError)?.code == .fileReadCorruptFile,
+                   Self.isObsoleteBookmark(data) { obsolete.insert(key) }
+                continue
+            }
+
+            if Self.isInTrash(url) || defaultPaths.contains(url.standardizedFileURL.resolvingSymlinksInPath()) {
+                obsolete.insert(key)
+                continue
+            }
+            do {
+                let item = try open(at: url, remember: stale, expectedID: expectedID)
                 sessions.append(item)
-            } catch { issues.append(SessionLoadIssue(fileURL: bookmarksURL, message: error.localizedDescription)) }
+            } catch RecentDocumentError.replaced {
+                obsolete.insert(key)
+            } catch let error as CocoaError where [.fileNoSuchFile, .fileReadNoSuchFile, .fileReadNoPermission].contains(error.code) {
+                // Keep a valid reference while its document is unavailable.
+                continue
+            } catch {
+                issues.append(SessionLoadIssue(fileURL: url, message: "\(url.lastPathComponent): \(error.localizedDescription)"))
+            }
+        }
+        if !obsolete.isEmpty {
+            for key in obsolete { bookmarks.removeValue(forKey: key) }
+            do { try saveBookmarks() }
+            catch {
+                issues.append(SessionLoadIssue(fileURL: bookmarksURL,
+                                              message: "The recent document list couldn’t be updated. " + error.localizedDescription))
+            }
         }
         sessions.sort { $0.startedAt > $1.startedAt }
         return SessionLoadResult(sessions: sessions, issues: issues)
     }
 
-    func open(at url: URL, remember: Bool = true) throws -> TranscriptSession {
+    private enum RecentDocumentError: Error { case replaced }
+
+    // A bad security scope can also be reported for a valid bookmark. Use the
+    // unscoped lookup only to classify it, never to open an external document.
+    private static func isObsoleteBookmark(_ data: Data) -> Bool {
+        var stale = false
+        do {
+            let url = try URL(resolvingBookmarkData: data, options: [.withoutUI, .withoutMounting],
+                              relativeTo: nil, bookmarkDataIsStale: &stale)
+            return isInTrash(url)
+        } catch let error as CocoaError {
+            if error.code == .fileReadCorruptFile { return true }
+            guard [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code),
+                  let volume = NSURL.resourceValues(forKeys: [.volumeURLKey], fromBookmarkData: data)?[.volumeURLKey] as? URL
+            else { return false }
+            // Only forget a missing target here when its original volume is
+            // the startup volume. Removable and network volumes may come back.
+            return volume.standardizedFileURL.path == "/"
+        } catch { return false }
+    }
+
+    func open(at url: URL, remember: Bool = true, expectedID: UUID? = nil) throws -> TranscriptSession {
         guard url.isFileURL, url.pathExtension.lowercased() == "relay", !Self.isInTrash(url) else {
             throw SessionStoreError.invalidDocument("Choose a Relay transcript outside the Trash.")
         }
         let accessing = url.startAccessingSecurityScopedResource()
         do {
             let item = try store.read(at: url)
+            if let expectedID, item.id != expectedID { throw RecentDocumentError.replaced }
             if let existing = documentURL(for: item.id),
                existing.standardizedFileURL.resolvingSymlinksInPath() != url.standardizedFileURL.resolvingSymlinksInPath() {
                 throw SessionStoreError.duplicateIdentifier(url)

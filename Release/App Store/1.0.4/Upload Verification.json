@@ -1,0 +1,38 @@
+{
+  "version": "1.0.4",
+  "build": "5",
+  "appBundleIdentifier": "com.asherbloom.Relay",
+  "architecture": "arm64",
+  "minimumMacOS": "26.0",
+  "archiveSignatureVerified": true,
+  "sandboxed": true,
+  "productionICloudContainer": "iCloud.com.asherbloom.Relay",
+  "appIcon": "Relay",
+  "documentIcon": "RelayDocument.icns",
+  "documentIconSHA256": "254b7c444a39a9205a9afb5c09e65edc5985e29fcb1b78adcb75692fb75e8f1f",
+  "verifiedAt": "2026-12-09T09:30:16.087654-05:00",
+  "distributionSignatureValid": true,
+  "distributionEnvironment": "Production",
+  "debuggerEntitlement": false,
+  "packageSHA256": "604a4fa416e098f6beb5ab5e3506f8bf0adb122b7e2d6129b140baef24894d16",
+  "packagePath": "/Users/asherbloom/Library/Developer/Xcode/Archives/2026-12-09/Relay 1.0.4 (5).pkg",
+  "archiveSHA256": "3d16bb4504fda439c30faa81945f54fbe7abb97afaa599a9441925a4cb6cf509",
+  "archivePath": "/Users/asherbloom/Library/Developer/Xcode/Archives/2026-12-09/Relay 1.0.4 (5).xcarchive.zip",
+  "sessionLibrarySHA256": "270c3a0b7167163543625c4145268740350c803d4832c91588d66b388fefb8d6",
+  "regressionChecks": {
+    "debugDocumentAndStorageTestsPassed": 35,
+    "releaseDocumentAndStorageTestsPassed": 35,
+    "packagedBetaLaunchesChecked": 2,
+    "firstLaunchSeededWithTwoReportedReferences": true,
+    "secondLaunchUsedRepairedIndex": true
+  },
+  "uploadedToAppStoreConnect": true,
+  "uploadStartedAt": "2026-12-09T09:28:57.097677-05:00",
+  "uploadMethod": "xcodebuild -exportArchive with destination=upload",
+  "xcodeUploadResult": [
+    "2026-12-09 09:30:04.750 xcodebuild[9069:129171] Progress 100%: Upload succeeded.",
+    "Uploaded Relay",
+    "** EXPORT SUCCEEDED **"
+  ],
+  "deliveryUUID": "8b0dcb09-296c-4ab0-96e1-5b8eb60df9b0"
+}

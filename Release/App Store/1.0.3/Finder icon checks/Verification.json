@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-09",
+  "platform": "macOS Finder",
+  "appStore": {
+    "version": "1.0.3",
+    "build": "4",
+    "bundleIdentifier": "com.asherbloom.Relay",
+    "folder": {
+      "result": "pass",
+      "appearance": "Blue folder with teal Relay speech bubbles",
+      "capture": "Relay folder.png"
+    },
+    "document": {
+      "result": "pass",
+      "appearance": "Folded white page with teal speech bubbles and RELAY lettering",
+      "cases": [
+        "New transcript",
+        "Older QA transcript saved in the App Store app"
+      ],
+      "capture": "../Published Finder Document Icons.png"
+    }
+  },
+  "beta": {
+    "version": "1.0.3",
+    "build": "4",
+    "bundleIdentifier": "com.asherbloom.Relay.local",
+    "folder": {
+      "result": "pass",
+      "appearance": "Blue folder with purple Relay speech bubbles",
+      "capture": "Relay Beta folder.png",
+      "recreatedInFinder": true
+    },
+    "document": {
+      "result": "pass",
+      "appearance": "Folded white page with purple speech bubbles and RELAY lettering",
+      "capture": "Relay Beta document.png",
+      "case": "Transcript saved by the beta using its test fixture"
+    }
+  },
+  "cleanup": {
+    "temporaryBetaInstallsRemoved": true,
+    "betaICloudFolderAbsentInFinder": true,
+    "productionFolderPresentInFinder": true
+  }
+}
