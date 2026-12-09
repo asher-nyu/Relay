@@ -1,0 +1,56 @@
+{
+  "checkedAt": "2026-12-09T14:57:53.588431-05:00",
+  "distribution": "Mac App Store",
+  "bundleIdentifier": "com.asherbloom.Relay",
+  "originalVersion": "1.0.3",
+  "originalBuild": "4",
+  "installedVersion": "1.0.4",
+  "installedBuild": "5",
+  "updateMethod": "Clicked Update on the Relay product page in the App Store app.",
+  "signatureAuthority": "Apple Mac OS Application Signing",
+  "appStoreReceiptPresent": true,
+  "initialRecentCount": 0,
+  "ordinaryDeletionTest": {
+    "validExternalTranscriptsOpenedInOldApp": 2,
+    "deletedThroughFinder": true,
+    "oldVersionStartupAlert": false,
+    "referencesRetainedByOldVersion": 2
+  },
+  "exactIncidentReproduction": {
+    "usedPreservedReferencesFromEarlierIconChecks": 2,
+    "oldStartupAlertTitle": "Some transcripts couldn\u2019t be opened",
+    "oldStartupFormatErrors": 2,
+    "totalReferencesInOldApp": 4,
+    "oldAppQuitBeforeUpdating": true
+  },
+  "recentIndexUnchangedAcrossAppStoreUpdate": true,
+  "preupgradeIndexSHA256": "545377a0781a92181db32c08041b57e3cce150cde22cc35512257401f26ed62b",
+  "newVersionLaunches": [
+    {
+      "coldLaunch": 1,
+      "actualWorkspaceReady": true,
+      "startupAlertVisible": false,
+      "oldIncidentReferencesRemaining": 0,
+      "ordinaryDeletedReferencesRemaining": 0,
+      "otherOriginalReferencesPreserved": 0,
+      "totalRecentCount": 0
+    },
+    {
+      "coldLaunch": 2,
+      "actualWorkspaceReady": true,
+      "startupAlertVisible": false,
+      "oldIncidentReferencesRemaining": 0,
+      "ordinaryDeletedReferencesRemaining": 0,
+      "otherOriginalReferencesPreserved": 0,
+      "totalRecentCount": 0
+    }
+  ],
+  "cleanup": "Only the two disposable QA documents and their separate iCloud folder were removed with Finder. The Trash was not emptied. No audio was captured and no access settings were changed.",
+  "installedExecutableVerification": {
+    "strictSignatureValid": true,
+    "executableUUIDs": [
+      "856851B7-B936-34D4-86D8-999027619A9F"
+    ],
+    "matchesSubmittedArchiveUUIDs": true
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "verifiedAt": "2026-12-09T14:58:26-05:00",
+  "source": "Finder windows in icon view. Each crop was visually inspected from a window capture.",
+  "application": {
+    "path": "/Applications/Relay.app",
+    "version": "1.0.4",
+    "build": "5",
+    "bundleIdentifier": "com.asherbloom.Relay",
+    "signature": "Apple Mac OS Application Signing",
+    "appStoreReceiptPresent": true,
+    "documentType": "com.asherbloom.relay.transcript",
+    "documentIcon": "RelayDocument.icns",
+    "documentIconSHA256": "254b7c444a39a9205a9afb5c09e65edc5985e29fcb1b78adcb75692fb75e8f1f",
+    "matchesUploadedResource": true
+  },
+  "checks": [
+    {
+      "item": "iCloud Drive/Relay",
+      "appearance": "Blue folder bearing the teal Relay icon with two speech bubbles.",
+      "capture": "iCloud Drive — Relay.png"
+    },
+    {
+      "item": "Transcript 2026-12-09 14.57.47.relay",
+      "scenario": "New file created with Start and Pause in the installed App Store build.",
+      "appearance": "White folded page with teal Relay speech bubbles and RELAY lettering.",
+      "capture": "New transcript.png"
+    },
+    {
+      "item": "October example.relay",
+      "scenario": "A copy of the October 29 QA transcript opened and resaved in the installed App Store build.",
+      "appearance": "White folded page with teal Relay speech bubbles and RELAY lettering.",
+      "capture": "Resaved October transcript.png"
+    }
+  ]
+}

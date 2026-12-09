@@ -1,0 +1,50 @@
+{
+  "baseline": {
+    "version": "1.0.4",
+    "build": "5",
+    "testLibraryInitialDocuments": 0,
+    "previousRecentIndexSHA256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "previousLanguage": "en-US"
+  },
+  "newDocument": {
+    "name": "Transcript 2026-12-09 14.57.47.relay",
+    "createdUsing": "Start, system audio selected, and Pause in the published app",
+    "readableAfterSave": true,
+    "id": "9619B1E1-F221-4026-8254-862B4AA9D8D1",
+    "version": 1,
+    "iconResourceBytes": 338307
+  },
+  "legacyDocument": {
+    "name": "October example.relay",
+    "sourceFixtureDate": "2026-10-29",
+    "priorDataSHA256": "6be0ae68b732a0b447031f98b663f63259d65ea620e39b4213eb6728cdcfe0d3",
+    "textReadFromPublishedUI": 3,
+    "sampleText": "The clearest ideas are often the ones we can explain simply. Let’s keep the next review focused on the experience.",
+    "normalSave": "Changed only this document’s source through the Audio Sources toolbar",
+    "recordedSegmentsAndIdentifiersPreserved": true,
+    "iconResourceBytesAfterSave": 338307,
+    "savedDataSHA256": "be99cc539487ecd744b5684350701e3ba01a006371401a6eb366e215276a34bf"
+  },
+  "damagedExternal": {
+    "savedRecentReferenceCreatedByPublishedApp": true,
+    "alertContext": "Cold launch with the previously readable external QA document damaged in place",
+    "alertTitle": "Some transcripts couldn’t be opened",
+    "alertFile": "Damaged example.relay",
+    "alertMessage": "The data couldn’t be read because it isn’t in the correct format.",
+    "sha256BeforeOpen": "0a0e27caaf1a228615c6c96d7bdd59b77fbd772b5c4f711e5700ddf7ce1e71be",
+    "sha256AfterAlert": "0a0e27caaf1a228615c6c96d7bdd59b77fbd772b5c4f711e5700ddf7ce1e71be"
+  },
+  "healthyDocumentStillReadableWithDamagePresent": true,
+  "newDocumentReopenedInPublishedUI": true,
+  "cleanup": {
+    "cleanLaunch": true,
+    "remainingProductionRelayDocuments": 0,
+    "originalRecentIndexMatchesByteForByte": true,
+    "preexistingFixtureMatchesByteForByte": true,
+    "originalSourceSelectionsAndLanguageRestored": true,
+    "preferenceKeysChanged": [],
+    "externalTestFolderRemoved": true,
+    "applicationRunning": true
+  },
+  "verifiedAt": "2026-12-09T14:58:46-0500"
+}
