@@ -1,0 +1,18 @@
+{
+  "app": "Relay: Live Transcription",
+  "appleId": "6825155109",
+  "platform": "macOS",
+  "version": "1.0.5",
+  "build": "6",
+  "status": "Waiting for Review",
+  "whatsNew": "Bug fixes and improvements.",
+  "release": "Automatic after approval",
+  "url": "https://appstoreconnect.apple.com/apps/6825155109/distribution/macos/version/inflight",
+  "reviewUrl": "https://appstoreconnect.apple.com/apps/6825155109/distribution/reviewsubmissions/details/3f95c4a7-8161-4bca-8092-1e94c42d5114",
+  "displayedSubmissionDate": "Dec 30, 2026 at 3:27 PM",
+  "submissionId": "3f95c4a7-8161-4bca-8092-1e94c42d5114",
+  "verifiedAt": "2026-12-30T15:27:26-05:00",
+  "itemsSubmitted": 1,
+  "screenshotsRetained": 2,
+  "descriptionChange": "While recording, Copy Transcript leaves out timestamps and the “Live” label. Pause or stop to copy with timestamps. Exports always include timestamps."
+}

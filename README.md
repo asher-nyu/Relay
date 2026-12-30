@@ -1,6 +1,6 @@
 # Relay
 
-Relay transcribes audio playing on your Mac and speech from your microphone into a live, selectable transcript. Select any passage to copy the spoken words automatically; the clipboard keeps updating while you drag. Only spoken words are highlighted and copied; source labels and timestamps remain visible as context. Copy the full transcript at any point, including while speech is still coming in. Pause to export it as plain text or Markdown. Full copies and exports keep the timestamps. They also include **Me** and **Them** when both audio sources are selected, even if one is silent. A transcript containing speech from both sources keeps those labels after you switch to one input. Saved Relays can be resumed later.
+Relay transcribes audio playing on your Mac and speech from your microphone into a live, selectable transcript. Drag to copy just the spoken words, or copy the whole conversation while recording continues. Pause to export it as plain text or Markdown. You can resume a saved Relay later.
 
 [Relay on the App Store](https://apps.apple.com/us/app/relay-live-transcription/id6825155109)
 
@@ -15,7 +15,9 @@ On first launch, Relay requests microphone and system-audio access and opens the
 3. Click **Start Transcription**.
 4. Select text at any point to copy it. Keep dragging to update the clipboard before releasing the mouse. A brief **Copied** confirmation appears when you release the mouse, then fades away.
 5. Click **Pause** to stop capture and save the transcript. Click **Resume** to continue in the same file. The timer counts captured time, excluding preparation and pauses; a new Relay starts at **00:00** when capture is ready, and a resumed Relay continues from its saved duration.
-6. Click **Copy Transcript** or press **⇧⌘C** to copy all the words currently shown. Recording can continue while you use the copy. To export a paused or saved transcript, choose **Export Transcript**.
+6. Click **Copy Transcript** or press **⇧⌘C** to copy the whole conversation. While recording, the copy omits timestamps and the **Live** marker. Copies of paused or stopped transcripts and files saved with **Export Transcript** keep their timestamps.
+
+Full copies and exports include **Me** and **Them** when both audio sources are selected, even if one is silent. If both sources contributed speech, the labels stay when you switch to one input.
 
 Search transcripts by title or spoken words. Matches are highlighted as you type, including new words that arrive during a live session. Clear the search to remove the highlights.
 

@@ -565,8 +565,10 @@ final class RelayUITests: XCTestCase {
         copy.click()
         XCTAssertGreaterThan(pasteboard.changeCount, beforeClick)
         let snapshot = pasteboard.string(forType: .string) ?? ""
-        XCTAssertTrue(snapshot.hasPrefix("Them · 00:00\nThe clearest ideas"))
-        XCTAssertTrue(snapshot.contains("Me · 00:12\nAgreed."))
+        XCTAssertTrue(snapshot.hasPrefix("Them\nThe clearest ideas"))
+        XCTAssertTrue(snapshot.contains("Me\nAgreed."))
+        XCTAssertTrue(snapshot.contains("Them\nThat gives us"))
+        XCTAssertFalse(snapshot.contains(" · "))
         XCTAssertTrue(snapshot.hasSuffix("I’ll bring the updated notes to the review."))
 
         let beforeShortcut = pasteboard.changeCount
@@ -575,6 +577,15 @@ final class RelayUITests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .string), snapshot)
         XCTAssertTrue(pause.isEnabled)
         XCTAssertFalse(element("relay.exportTranscript", in: app).exists)
+        XCTAssertTrue((transcript(in: app).value as? String ?? "").contains("Me · 00:12\nAgreed."))
+
+        pause.click()
+        XCTAssertTrue(window.buttons["relay.resume"].waitForExistence(timeout: 5))
+        copy.click()
+        let pausedCopy = pasteboard.string(forType: .string) ?? ""
+        XCTAssertTrue(pausedCopy.hasPrefix("Them · 00:00\nThe clearest ideas"))
+        XCTAssertTrue(pausedCopy.contains("Me · 00:12\nAgreed."))
+        XCTAssertTrue(pausedCopy.contains("Them · 00:24\nThat gives us"))
     }
 
     func testCompletedTranscriptCanBeCopiedInFull() {

@@ -928,7 +928,7 @@ final class RelayModel {
 
     func copyTranscript(to pasteboard: NSPasteboard) {
         guard let session = selectedSession else { return }
-        let text = session.plainText
+        let text = isShowingLive ? session.liveCopyText : session.plainText
         guard !text.isEmpty else {
             showToast("No words to copy yet", systemImage: "info.circle")
             return

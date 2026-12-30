@@ -106,6 +106,7 @@ struct TranscriptTests {
         let selections: [Set<TranscriptSource>] = [[.microphone, .systemAudio], [.microphone], [.systemAudio]]
         for selection in selections {
             session.sources = selection
+            #expect(session.liveCopyText == "Me\nA local question?\n\nThem\nA remote reply.")
             #expect(session.plainText == "Me · 00:02\nA local question?\n\nThem · 00:12\nA remote reply.")
             #expect(session.markdown == "# Planning\n\n\(date)\n\n**Me · 00:02**\n\nA local question?\n\n**Them · 00:12**\n\nA remote reply.\n")
         }
@@ -120,6 +121,7 @@ struct TranscriptTests {
         let blank = TranscriptSegment(source: silentSource, text: " \n ", timestamp: 3)
         var item = session(segments: [live, blank, first])
         item.sources = [source]
+        #expect(item.liveCopyText == "Opening words.\n\nStill speaking")
         #expect(item.plainText == "00:06\nOpening words.\n\nLive\nStill speaking")
         let date = item.startedAt.formatted(date: .long, time: .shortened)
         #expect(item.markdown == "# Planning\n\n\(date)\n\n**00:06**\n\nOpening words.\n\n**Live**\n\nStill speaking\n")
@@ -128,12 +130,14 @@ struct TranscriptTests {
 
         item.sources.insert(silentSource)
         let label = source.transcriptLabel
+        #expect(item.liveCopyText == "\(label)\nOpening words.\n\n\(label)\nStill speaking")
         #expect(item.plainText == "\(label) · 00:06\nOpening words.\n\n\(label) · Live\nStill speaking")
         #expect(item.markdown == "# Planning\n\n\(date)\n\n**\(label) · 00:06**\n\nOpening words.\n\n**\(label) · Live**\n\nStill speaking\n")
 
         item.sources = [silentSource]
         #expect(item.plainText == "00:06\nOpening words.\n\nLive\nStill speaking")
         item.segments.append(TranscriptSegment(source: silentSource, text: "An answer", isFinal: false, timestamp: 9))
+        #expect(item.liveCopyText == "\(label)\nOpening words.\n\n\(label)\nStill speaking\n\n\(silentSource.transcriptLabel)\nAn answer")
         #expect(item.plainText == "\(label) · 00:06\nOpening words.\n\n\(label) · Live\nStill speaking\n\n\(silentSource.transcriptLabel) · Live\nAn answer")
         #expect(item.markdown.contains("**\(silentSource.transcriptLabel) · Live**\n\nAn answer"))
     }

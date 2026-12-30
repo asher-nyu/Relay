@@ -623,7 +623,7 @@ struct RelayLifecycleTests {
         #expect(await model.endSession())
     }
 
-    @Test("Copy snapshots the selected transcript as recognition continues")
+    @Test("Full copy omits time only for the selected live transcript")
     func copiesCurrentTranscriptWithoutInterruptingCapture() async throws {
         let fixture = try LifecycleFixture()
         defer { fixture.cleanUp() }
@@ -648,12 +648,12 @@ struct RelayLifecycleTests {
         audio.emit(TranscriptUpdate(segmentID: UUID(), source: .systemAudio,
             text: "First speaker.", isFinal: true, timestamp: 1))
         model.copyTranscript(to: pasteboard)
-        #expect(pasteboard.string(forType: .string) == "Them · 00:01\nFirst speaker.")
+        #expect(pasteboard.string(forType: .string) == "Them\nFirst speaker.")
         let phrase = UUID()
         audio.emit(TranscriptUpdate(segmentID: phrase, source: .microphone,
             text: "My early guess", isFinal: false, timestamp: 2))
         model.copyTranscript(to: pasteboard)
-        let liveText = "Them · 00:01\nFirst speaker.\n\nMe · Live\nMy early guess"
+        let liveText = "Them\nFirst speaker.\n\nMe\nMy early guess"
         #expect(pasteboard.string(forType: .string) == liveText)
         #expect(model.isSelectedRecording && model.activeID == activeID)
 
@@ -661,8 +661,9 @@ struct RelayLifecycleTests {
             text: "My final answer.", isFinal: true, timestamp: 2))
         #expect(pasteboard.string(forType: .string) == liveText)
         model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == "Them\nFirst speaker.\n\nMe\nMy final answer.")
         let finalText = "Them · 00:01\nFirst speaker.\n\nMe · 00:02\nMy final answer."
-        #expect(pasteboard.string(forType: .string) == finalText)
+        #expect(model.selectedSession?.plainText == finalText)
 
         model.selectedID = history.id
         model.copyTranscript(to: pasteboard)
@@ -681,6 +682,42 @@ struct RelayLifecycleTests {
         pasteboard.clearContents()
         model.copyTranscript(to: pasteboard)
         #expect(pasteboard.string(forType: .string) == finalText && model.activeID == nil)
+    }
+
+    @Test("Single-source live copy keeps spoken times and the word Live through pause and resume",
+          arguments: TranscriptSource.allCases)
+    func liveCopyPreservesSpokenWords(source: TranscriptSource) async throws {
+        let fixture = try LifecycleFixture()
+        defer { fixture.cleanUp() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let audio = TestTranscriber()
+        let model = fixture.model(service: audio)
+        model.sources = [source]
+        model.toggleRecording()
+        try await waitUntil { model.isSelectedRecording }
+        let phrase = UUID()
+        let words = "Live at 12:30."
+        audio.emit(TranscriptUpdate(segmentID: phrase, source: source, text: words,
+                                    isFinal: false, timestamp: 9))
+        model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == words)
+        #expect(model.selectedSession?.segments.first?.timeLabel == "Live")
+        audio.emit(TranscriptUpdate(segmentID: phrase, source: source, text: words,
+                                    isFinal: true, timestamp: 10))
+        #expect(await model.pauseSession())
+        model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == "00:10\n\(words)")
+
+        model.resumeSelectedSession()
+        try await waitUntil { model.isSelectedRecording }
+        audio.emit(TranscriptUpdate(segmentID: UUID(), source: source, text: "More words",
+                                    isFinal: false, timestamp: 1))
+        model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == "\(words)\n\nMore words")
+        #expect(await model.endSession())
+        model.copyTranscript(to: pasteboard)
+        #expect(pasteboard.string(forType: .string) == "00:10\n\(words)\n\nMore words")
     }
 
     @Test("Ending a session includes the recognizer's last finalized words")

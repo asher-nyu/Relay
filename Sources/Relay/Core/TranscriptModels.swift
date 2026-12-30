@@ -296,13 +296,17 @@ struct TranscriptSession: Identifiable, Codable, Equatable, Sendable {
         return spoken.contains { $0.source != first.source }
     }
 
-    /// Copy Transcript and the plain-text file use the same snapshot.
+    /// Use the selected document's state, not the finality of individual phrases.
+    var liveCopyText: String {
+        TranscriptFormatting.text(segments, includeSourceLabels: includesSourceLabels, format: .liveCopy)
+    }
+
     var plainText: String { TranscriptFormatting.text(segments, includeSourceLabels: includesSourceLabels) }
 
     var markdown: String {
         let safeTitle = displayTitle.replacingOccurrences(of: "\n", with: " ")
         let date = startedAt.formatted(date: .long, time: .shortened)
-        let body = TranscriptFormatting.text(segments, includeSourceLabels: includesSourceLabels, markdown: true)
+        let body = TranscriptFormatting.text(segments, includeSourceLabels: includesSourceLabels, format: .markdown)
         return ["# \(safeTitle)", date, body].filter { !$0.isEmpty }
             .joined(separator: "\n\n").trimmingCharacters(in: .newlines) + "\n"
     }
@@ -347,12 +351,17 @@ enum TranscriptFormatting {
             : String(format: "%02d:%02d", minutes, remainder)
     }
 
-    static func text(_ segments: [TranscriptSegment], includeSourceLabels: Bool, markdown: Bool = false) -> String {
+    enum Format { case plainText, markdown, liveCopy }
+
+    static func text(_ segments: [TranscriptSegment], includeSourceLabels: Bool, format: Format = .plainText) -> String {
         let spoken = segments.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         return ordered(spoken).map { segment in
+            if format == .liveCopy {
+                return includeSourceLabels ? "\(segment.source.transcriptLabel)\n\(segment.text)" : segment.text
+            }
             let header = includeSourceLabels ? segment.metadataLabel : segment.timeLabel
             guard !header.isEmpty else { return segment.text }
-            return markdown ? "**\(header)**\n\n\(segment.text)" : "\(header)\n\(segment.text)"
+            return format == .markdown ? "**\(header)**\n\n\(segment.text)" : "\(header)\n\(segment.text)"
         }.joined(separator: "\n\n")
     }
 }
